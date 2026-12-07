@@ -21,6 +21,8 @@ DSH Desk 将桌面壳、Node、DeepSeek Harness 和 Web UI 作为一个固定版
 
 官方插件入口复用当前 Harness Web UI：返回主窗口后从侧栏选择「插件」。固定版本 `0.2.1-rc.5` 没有公开插件面板 URL，Desk 不拼接深链、不重载会话页面，也不把新版官方名单复制到固定版本目录。
 
+桌面开发版将 Tauri JavaScript API 与 Rust 核心同步到 `2.13`，对话框的两端同步到 `2.9`。macOS／Linux 的启动页和窗口恢复使用 Tauri 2.13 的 `tauri://localhost/` 根路径。
+
 ### 已发布证据
 
 <!-- release-evidence:start -->
