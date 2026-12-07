@@ -190,7 +190,7 @@ fn bootstrap_url<R: Runtime>(app: &AppHandle<R>) -> Url {
     let origin = if cfg!(windows) {
         "http://tauri.localhost"
     } else {
-        "tauri://localhost"
+        "tauri://localhost/"
     };
     Url::parse(origin).expect("bundled frontend origin must parse")
 }
