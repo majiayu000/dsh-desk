@@ -31,7 +31,7 @@
     "test:desktop-relaunch": "node scripts/test-desktop-relaunch-contract.mjs",
     "test:pnpm-toolchain": "node scripts/test-pnpm-toolchain.mjs",
     "test:harness-contract": "node scripts/test-harness-contract.mjs",
-    "test:onboarding-contract": "node scripts/test-onboarding-contract.mjs",
+    "test:onboarding-contract": "node --test tests/onboarding-copy.test.mjs && node scripts/test-onboarding-contract.mjs",
     "test:packaged-runtime": "node scripts/test-harness-contract.mjs --runtime-root resources/runtime",
     "test:plugin-parity": "node scripts/test-plugin-parity.mjs",
     "test:plugin-template": "node scripts/test-plugin-template.mjs",
