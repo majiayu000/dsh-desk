@@ -80,7 +80,9 @@ Developer ID 或 Windows Authenticode 签名。
 7. 离线检查 README 中英文下载表与兼容文档是否匹配已保存的发布证据；
 8. macOS 自定义应用菜单保留原生 Edit command，确保 `⌘X/C/V/A` 交给当前 WebView。
 
-每日任务还会查询 npm `latest`，在临时 CI 工作区安装候选版本并执行同一套测试。候选失败只表示“尚未兼容最新上游”，不会修改仓库锁定版本或用户机器。
+每日任务还会在 Linux 临时工作区检查 npm `latest` 候选版本，依次验证桌面契约、打包 runtime 与插件 parity。候选检查失败不会修改仓库锁定版本或用户机器。
+
+`pnpm test:onboarding-contract` 检查首次配置的中文标题与保存按钮。固定版与压缩后的候选包可以使用不同的引号和空白，但 `onboardingTitle` 和 `onboardingSave` 必须各自保留约定的完整文案。版本一致性、Web 配置挂载与凭据只写契约仍须通过。
 
 ## 更新规则
 
