@@ -39,6 +39,8 @@ for (const [locale, page] of [["en", html], ["zh-CN", chineseHtml]]) {
   const markup = page.replace(/<!--[\s\S]*?-->/g, "");
   const versions = Array.from(markup.matchAll(/\sdata-harness-version(?=[\s=>])[^>]*>([^<]*)</gi),
     (match) => match[1].trim());
+  assert.ok(markup.includes(`data-compatibility-pin>${locale === "en" ? "Unknown" : "未知"}</dd>`));
+  assert.ok(markup.includes('data-pin-evidence href="https://github.com/majiayu000/dsh-desk/actions/workflows/compatibility.yml"'));
   assert.deepEqual(versions, [harnessPin, harnessPin],
     `${locale}: the static hero and radar must match the @deepseek-ai/dsh pin in package.json`);
 }
@@ -99,6 +101,8 @@ function radarDocument(lang) {
   const candidate = stateCard();
   const ci = stateCard();
   const updated = new FakeElement();
+  const runPin = new FakeElement();
+  const pinEvidence = new FakeElement();
   const desktopVersions = [new FakeElement(), new FakeElement()];
   const harnessVersions = [new FakeElement(), new FakeElement()];
   const selectors = new Map([
@@ -109,6 +113,8 @@ function radarDocument(lang) {
     ["[data-candidate]", candidate],
     ["[data-ci]", ci],
     ["[data-updated]", updated],
+    ["[data-compatibility-pin]", runPin],
+    ["[data-pin-evidence]", pinEvidence],
   ]);
 
   return {
@@ -121,7 +127,7 @@ function radarDocument(lang) {
         return [];
       },
     },
-    refs: { overall, platforms, candidate, ci, updated, desktopVersions, harnessVersions },
+    refs: { overall, platforms, candidate, ci, updated, desktopVersions, harnessVersions, runPin, pinEvidence },
   };
 }
 
@@ -150,6 +156,7 @@ async function renderScenario(name, lang, fetchImplementation) {
 
 const compatibilityRun = {
   id: 101,
+  head_sha: "1".repeat(40),
   status: "completed",
   conclusion: "success",
   updated_at: "2026-08-15T02:00:00Z",
@@ -159,7 +166,7 @@ const ciRun = {
   id: 202,
   status: "completed",
   conclusion: "success",
-  head_sha: "abcdef0123456789",
+  head_sha: "abcdef0" + "2".repeat(33),
   updated_at: "2026-08-16T03:15:00Z",
   html_url: "https://example.test/ci/202",
 };
@@ -179,7 +186,7 @@ function successfulFetch(url) {
   if (url.includes("compatibility.yml/runs")) return jsonResponse({ workflow_runs: [compatibilityRun] });
   if (url.includes("ci.yml/runs")) return jsonResponse({ workflow_runs: [ciRun] });
   if (url.includes("/actions/runs/101/jobs")) return jsonResponse({ jobs: successfulJobs });
-  if (url.endsWith("/package.json")) {
+  if (url.endsWith("/main/package.json") || url.endsWith(`/${compatibilityRun.head_sha}/package.json`)) {
     return jsonResponse({ version: "0.1.0-test", dependencies: { "@deepseek-ai/dsh": "0.1.0-rc.test" } });
   }
   if (url.endsWith("/src/plugin-catalog.json")) {
@@ -199,6 +206,65 @@ assert.deepEqual(successfulEnglish.harnessVersions.map((el) => el.textContent), 
 assert.match(successfulEnglish.updated.textContent, /2026/);
 
 for (const lang of ["en", "zh-CN"]) {
+  const runManifest = `https://raw.githubusercontent.com/majiayu000/dsh-desk/${compatibilityRun.head_sha}/package.json`;
+  const unknown = lang === "en" ? "UNKNOWN" : "未知";
+  const checking = lang === "en" ? "CHECKING" : "检查中";
+  const oldPin = "0.2.1-rc.5";
+  const newPin = "0.2.2-rc.5";
+  for (const [name, expectedState, expectedPin] of [
+    ["equal", "verified", oldPin],
+    ["changed", "unknown", oldPin],
+    ["missing-manifest", "unknown", unknown],
+    ["no-dependency", "unknown", unknown],
+    ["range", "unknown", unknown],
+    ["bad-sha", "unknown", unknown],
+    ["pending", "checking", checking],
+    ["ci-blocked", "blocked", oldPin],
+    ["ci-running", "checking", oldPin],
+    ["source-unavailable", "unknown", oldPin],
+  ]) {
+    const requested = [];
+    const ciDecides = name.startsWith("ci-");
+    const source = name === "equal" ? oldPin : newPin;
+    const result = await renderScenario(`${lang}-pin-${name}`, lang, (url) => {
+      if (url.includes("compatibility.yml/runs")) {
+        const run = { ...compatibilityRun };
+        if (name === "bad-sha") run.head_sha = "main";
+        if (name === "pending") Object.assign(run, { status: "in_progress", conclusion: null });
+        return jsonResponse({ workflow_runs: [run] });
+      }
+      if (ciDecides && url.includes("ci.yml/runs")) {
+        const outcome = name === "ci-blocked" ? failed : { status: "queued", conclusion: null };
+        return jsonResponse({ workflow_runs: [{ ...ciRun, ...outcome }] });
+      }
+      if (url.endsWith("/package.json")) {
+        requested.push(url);
+        if (url.endsWith("/main/package.json")) {
+          if (name === "source-unavailable") return jsonResponse({}, 503);
+          return jsonResponse({ dependencies: { "@deepseek-ai/dsh": source } });
+        }
+        if (url === runManifest) {
+          if (name === "missing-manifest") return jsonResponse({}, 404);
+          if (name === "no-dependency") return jsonResponse({ dependencies: {} });
+          return jsonResponse({ dependencies: { "@deepseek-ai/dsh": name === "range" ? "^0.2.1" : oldPin } });
+        }
+      }
+      return successfulFetch(url);
+    });
+    assert.deepEqual(requested.slice(1), ["bad-sha", "pending"].includes(name) ? [] : [runManifest], name);
+    assert.equal(result.runPin.textContent, expectedPin, name);
+    assert.equal(result.harnessVersions[1].textContent, name === "source-unavailable" ? "catalog-harness" : source);
+    assert.equal(result.pinEvidence.href, compatibilityRun.html_url);
+    assert.equal(result.overall.dataset.state, expectedState, name);
+    assert.equal(result.overall.querySelector("a").href, ciDecides ? ciRun.html_url : compatibilityRun.html_url);
+    const message = result.overall.querySelector("[data-overall-message]").textContent;
+    if (name === "changed" || ciDecides) {
+      assert.match(message, lang === "en" ? /did not verify the current source pin/ : /未验证当前仓库固定版/);
+    } else if (expectedState === "unknown") {
+      assert.match(message, lang === "en" ? /Could not confirm/ : /无法确认/);
+    }
+  }
+
   const skipped = await renderScenario(`skipped-${lang}`, lang, (url) => {
     if (url.includes("/jobs?")) {
       return jsonResponse({ jobs: successfulJobs.map((job, i) =>
@@ -221,6 +287,8 @@ for (const lang of ["en", "zh-CN"]) {
     return successfulFetch(url);
   });
   assert.equal(candidateFailure.overall.dataset.state, "blocked");
+  assert.equal(candidateFailure.runPin.textContent, "0.1.0-rc.test");
+  assert.equal(candidateFailure.pinEvidence.href, compatibilityRun.html_url);
   assert.equal(candidateFailure.overall.querySelector("a").href, successfulJobs[3].html_url);
   assert.equal(candidateFailure.overall.querySelector("a").ariaLabel,
     lang === "en" ? "Open npm candidate evidence" : "打开 npm 候选版本验证记录");
@@ -276,6 +344,7 @@ const totalFailure = await renderScenario(
 );
 assert.equal(totalFailure.overall.dataset.state, "unknown");
 assert.equal(totalFailure.overall.querySelector("[data-overall-message]").textContent, "暂时无法加载公开验证记录。");
+assert.equal(totalFailure.runPin.textContent, "未知");
 assert.equal(totalFailure.desktopVersions[0].textContent, "暂无数据");
 assert.deepEqual(totalFailure.harnessVersions.map((el) => el.textContent), ["暂无数据", "暂无数据"]);
 assert.equal(totalFailure.updated.textContent, "尚未报告");

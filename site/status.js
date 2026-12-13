@@ -8,7 +8,8 @@ import {
 
 const repository = "majiayu000/dsh-desk";
 const apiRoot = `https://api.github.com/repos/${repository}`;
-const rawRoot = `https://raw.githubusercontent.com/${repository}/main`;
+const rawRepository = `https://raw.githubusercontent.com/${repository}`;
+const rawRoot = `${rawRepository}/main`;
 const isChinese = document.documentElement.lang.toLowerCase().startsWith("zh");
 
 const copy = isChinese
@@ -23,7 +24,9 @@ const copy = isChinese
       candidateEvidence: "打开 npm 候选版本验证记录",
       skipped: "本次检查已跳过",
       incomplete: "部分检查已跳过或缺少记录。",
-      candidateFailed: "固定版本三平台检查通过，最新 npm 候选版本未通过。",
+      candidateFailed: "此次检查的固定版通过三平台测试，最新 npm 候选版本未通过。",
+      pinMismatch: "此次兼容检查针对另一版本，未验证当前仓库固定版。",
+      pinUnknown: "无法确认此次兼容检查是否覆盖当前仓库固定版。",
       unavailable: "暂无数据",
       noJob: "未找到对应的平台验证记录",
       noCandidate: "未找到候选版本验证记录",
@@ -42,7 +45,9 @@ const copy = isChinese
       candidateEvidence: "Open npm candidate evidence",
       skipped: "Check skipped",
       incomplete: "Some checks were skipped or are missing.",
-      candidateFailed: "Pinned checks passed on all three platforms. The npm candidate failed.",
+      candidateFailed: "This run’s pin passed on all three platforms. The npm candidate failed.",
+      pinMismatch: "This run checked a different version. It did not verify the current source pin.",
+      pinUnknown: "Could not confirm whether this run covered the current source pin.",
       unavailable: "Unavailable",
       noJob: "No job evidence found",
       noCandidate: "No candidate evidence found",
@@ -53,8 +58,9 @@ const copy = isChinese
 
 const stateCopy = copy.states;
 
-async function fetchJson(url) {
+async function fetchJson(url, signal) {
   const response = await fetch(url, {
+    signal,
     headers: { Accept: "application/vnd.github+json" },
   });
   if (!response.ok) throw new Error(`GitHub returned ${response.status}`);
@@ -64,6 +70,20 @@ async function fetchJson(url) {
 async function latestRun(workflow) {
   const data = await fetchJson(`${apiRoot}/actions/workflows/${workflow}/runs?branch=main&per_page=1`);
   return data.workflow_runs?.[0] ?? null;
+}
+
+function exactPin(manifest) {
+  const pin = manifest?.dependencies?.["@deepseek-ai/dsh"];
+  return typeof pin === "string" && /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(pin) ? pin : null;
+}
+
+async function compatibilityPin(run) {
+  // Neither main nor the CI run that controls the headline can identify this checkout.
+  if (run?.status !== "completed" || !["success", "failure"].includes(run.conclusion)) return null;
+  if (typeof run.head_sha !== "string" || !/^[0-9a-f]{40}$/i.test(run.head_sha)) return null;
+  const url = `${rawRepository}/${run.head_sha}/package.json`;
+  const manifest = await fetchJson(url, globalThis.AbortSignal?.timeout?.(8000)).catch(() => null);
+  return exactPin(manifest);
 }
 
 function setState(element, state, detail) {
@@ -106,9 +126,12 @@ async function loadRadar() {
   const ciRun = results[1].status === "fulfilled" ? results[1].value : null;
   const packageData = results[2].status === "fulfilled" ? results[2].value : null;
   const catalogData = results[3].status === "fulfilled" ? results[3].value : null;
-  const runJobs = compatibilityRun
-    ? await fetchJson(`${apiRoot}/actions/runs/${compatibilityRun.id}/jobs?per_page=100`).catch(() => null)
-    : null;
+  const [runJobs, runPin] = await Promise.all([
+    compatibilityRun
+      ? fetchJson(`${apiRoot}/actions/runs/${compatibilityRun.id}/jobs?per_page=100`).catch(() => null)
+      : null,
+    compatibilityPin(compatibilityRun),
+  ]);
 
   const jobs = runJobs?.jobs ?? [];
   const platforms = [
@@ -120,7 +143,14 @@ async function loadRadar() {
   const candidateJob = findJob(jobs, "npm latest candidate");
   // A failed jobs request still leaves workflow-level evidence. A successful
   // response with a missing or skipped check cannot verify that check.
-  const state = overallState(compatibilityRun, ciRun, runJobs ? [...pinnedJobs, candidateJob] : []);
+  const checkState = overallState(compatibilityRun, ciRun, runJobs ? [...pinnedJobs, candidateJob] : []);
+  const sourcePin = exactPin(packageData);
+  let pinNotice = "";
+  if (compatibilityRun?.status === "completed") {
+    if (!sourcePin || !runPin) pinNotice = copy.pinUnknown;
+    else if (sourcePin !== runPin) pinNotice = copy.pinMismatch;
+  }
+  const state = checkState === "verified" && pinNotice ? "unknown" : checkState;
   const candidateFailed = compatibilityRun?.status === "completed"
     && compatibilityRun.conclusion === "failure"
     && candidateJob?.conclusion === "failure"
@@ -132,7 +162,8 @@ async function loadRadar() {
   hero.querySelector("[data-overall-label]").textContent = stateCopy[state].label;
   let message = stateCopy[state].message;
   if (candidateFailed) message = copy.candidateFailed;
-  if (state === "unknown" && runJobs && ciRun) message = copy.incomplete;
+  if (checkState === "unknown" && runJobs && ciRun) message = copy.incomplete;
+  if (pinNotice) message = checkState === "verified" ? pinNotice : `${message} ${pinNotice}`;
   hero.querySelector("[data-overall-message]").textContent = message;
 
   const ciIsDecisive = (state === "blocked" || state === "checking")
@@ -148,6 +179,9 @@ async function loadRadar() {
   }
 
   renderVersion(packageData, catalogData);
+  document.querySelector("[data-compatibility-pin]").textContent = workflowState(compatibilityRun) === "checking"
+    ? stateCopy.checking.label : runPin ?? stateCopy.unknown.label;
+  if (compatibilityRun?.html_url) document.querySelector("[data-pin-evidence]").href = compatibilityRun.html_url;
   for (const [id, job] of platforms) {
     renderJob(document.querySelector(`[data-platform="${id}"]`), job, copy.noJob);
   }

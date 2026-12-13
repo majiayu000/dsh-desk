@@ -181,9 +181,10 @@
           </aside>
         </div>
 
-        <div class="versions" aria-label="仓库固定版本">
+        <div class="versions" aria-label="仓库版本与兼容检查记录">
           <dl class="version"><dt>DSH Desk</dt><dd data-desktop-version>0.1.0-alpha.16</dd></dl>
-          <dl class="version"><dt>DeepSeek Harness</dt><dd data-harness-version>0.2.1-rc.5</dd></dl>
+          <dl class="version"><dt>Harness · 仓库固定版</dt><dd data-harness-version>0.2.1-rc.5</dd></dl>
+          <dl class="version"><dt><a data-pin-evidence href="https://github.com/majiayu000/dsh-desk/actions/workflows/compatibility.yml">Harness · 本次兼容检查 ↗</a></dt><dd data-compatibility-pin>未知</dd></dl>
           <dl class="version version-updated"><dt>验证更新时间</dt><dd data-updated>等待 GitHub 数据</dd></dl>
         </div>
 
@@ -220,7 +221,7 @@
             <a href="https://github.com/majiayu000/dsh-desk/actions/workflows/ci.yml" aria-label="查看 CI 验证记录"></a>
           </article>
         </div>
-        <p class="radar-note">上方为仓库固定版本，安装包版本请查看<a href="https://github.com/majiayu000/dsh-desk/releases">发行说明</a>。绿色表示对应的公开检查已经通过，但不代表未来所有上游版本都必然兼容，也不代表预览安装包已经具备正式的平台签名。</p>
+        <p class="radar-note">兼容检查版本取自该次检查对应的提交，不从主分支 CI 或 npm 候选版本推断。安装包版本请查看<a href="https://github.com/majiayu000/dsh-desk/releases">发行说明</a>。绿色表示对应的公开检查已经通过，但不代表未来所有上游版本都必然兼容，也不代表预览安装包已经具备正式的平台签名。</p>
       </section>
 
       <section class="section why" id="getting-started" aria-labelledby="setup-title">
