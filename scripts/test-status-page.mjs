@@ -32,6 +32,17 @@ const sitemap = readFileSync(resolve(projectRoot, "site/sitemap.xml"), "utf8");
 const script = readFileSync(resolve(projectRoot, "site/status.js"), "utf8");
 const workflow = readFileSync(resolve(projectRoot, ".github/workflows/pages.yml"), "utf8");
 
+// Read the HTML before status.js runs: its live updates can hide stale source pins.
+const manifest = JSON.parse(readFileSync(resolve(projectRoot, "package.json"), "utf8"));
+const harnessPin = manifest.dependencies["@deepseek-ai/dsh"];
+for (const [locale, page] of [["en", html], ["zh-CN", chineseHtml]]) {
+  const markup = page.replace(/<!--[\s\S]*?-->/g, "");
+  const versions = Array.from(markup.matchAll(/\sdata-harness-version(?=[\s=>])[^>]*>([^<]*)</gi),
+    (match) => match[1].trim());
+  assert.deepEqual(versions, [harnessPin, harnessPin],
+    `${locale}: the static hero and radar must match the @deepseek-ai/dsh pin in package.json`);
+}
+
 for (const marker of ["data-overall", "data-platform=\"macos\"", "data-platform=\"windows\"", "data-platform=\"linux\"", "data-candidate", "data-ci"]) {
   assert.ok(html.includes(marker), `status page is missing ${marker}`);
 }
@@ -184,7 +195,7 @@ assert.equal(successfulEnglish.platforms.windows.querySelector("[data-detail]").
 assert.equal(successfulEnglish.candidate.querySelector("a").href, "https://example.test/jobs/3");
 assert.equal(successfulEnglish.ci.querySelector("[data-detail]").textContent, "Commit abcdef0");
 assert.equal(successfulEnglish.desktopVersions[0].textContent, "0.1.0-test");
-assert.equal(successfulEnglish.harnessVersions[0].textContent, "0.1.0-rc.test");
+assert.deepEqual(successfulEnglish.harnessVersions.map((el) => el.textContent), ["0.1.0-rc.test", "0.1.0-rc.test"]);
 assert.match(successfulEnglish.updated.textContent, /2026/);
 
 for (const lang of ["en", "zh-CN"]) {
@@ -246,6 +257,7 @@ const missingChinese = await renderScenario("missing-chinese", "zh-CN", (url) =>
 });
 assert.equal(missingChinese.overall.querySelector("[data-overall-label]").textContent, "未知");
 assert.equal(missingChinese.platforms.macos.querySelector("[data-detail]").textContent, "未找到对应的平台验证记录");
+assert.deepEqual(missingChinese.harnessVersions.map((el) => el.textContent), ["0.1.0-rc.test", "0.1.0-rc.test"]);
 assert.equal(missingChinese.updated.textContent, "尚未报告");
 assert.ok(!missingChinese.updated.textContent.includes("Not yet"));
 
@@ -265,6 +277,7 @@ const totalFailure = await renderScenario(
 assert.equal(totalFailure.overall.dataset.state, "unknown");
 assert.equal(totalFailure.overall.querySelector("[data-overall-message]").textContent, "暂时无法加载公开验证记录。");
 assert.equal(totalFailure.desktopVersions[0].textContent, "暂无数据");
+assert.deepEqual(totalFailure.harnessVersions.map((el) => el.textContent), ["暂无数据", "暂无数据"]);
 assert.equal(totalFailure.updated.textContent, "尚未报告");
 
 const originalConsoleError = console.error;
