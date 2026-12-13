@@ -84,6 +84,8 @@ Developer ID 或 Windows Authenticode 签名。
 
 `pnpm test:onboarding-contract` 检查首次配置的中文标题与保存按钮。固定版与压缩后的候选包可以使用不同的引号和空白，但 `onboardingTitle` 和 `onboardingSave` 必须各自保留约定的完整文案。版本一致性、Web 配置挂载与凭据只写契约仍须通过。
 
+[兼容性雷达](https://www.dshdesk.com/zh-CN/#status) 的整体状态同时参考每日兼容检查和主分支 CI。仅 npm 候选失败时，雷达会标明三平台固定版本已经通过，并链接到候选任务；若主分支 CI 单独失败或仍在运行，则链接和时间对应那次 CI。已跳过的任务不算通过。若无法取得任务明细，整体状态仍可依据两个工作流的结果显示，各项缺失的任务显示为未知。
+
 ## 更新规则
 
 - 只有三平台固定版本门禁通过，才能发布桌面版本。

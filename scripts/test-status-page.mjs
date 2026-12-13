@@ -15,10 +15,12 @@ const failed = { status: "completed", conclusion: "failure" };
 assert.equal(workflowState(completed), "verified");
 assert.equal(workflowState({ status: "in_progress", conclusion: null }), "checking");
 assert.equal(workflowState(failed), "blocked");
-assert.equal(jobState({ status: "completed", conclusion: "skipped" }), "verified");
+assert.equal(jobState({ status: "completed", conclusion: "skipped" }), "unknown");
 assert.equal(overallState(completed, completed), "verified");
 assert.equal(overallState(completed, failed), "blocked");
 assert.equal(overallState(null, completed), "unknown");
+assert.equal(overallState(completed, null), "unknown");
+assert.equal(overallState(completed, completed, [undefined]), "unknown");
 assert.equal(findJob([{ name: "Pinned (macOS-arm64)" }], "macos-arm64")?.name, "Pinned (macOS-arm64)");
 assert.match(formatTimestamp("2026-08-15T02:00:00Z"), /2026/);
 
@@ -147,6 +149,7 @@ const ciRun = {
   status: "completed",
   conclusion: "success",
   head_sha: "abcdef0123456789",
+  updated_at: "2026-08-16T03:15:00Z",
   html_url: "https://example.test/ci/202",
 };
 const successfulJobs = [
@@ -183,6 +186,57 @@ assert.equal(successfulEnglish.ci.querySelector("[data-detail]").textContent, "C
 assert.equal(successfulEnglish.desktopVersions[0].textContent, "0.1.0-test");
 assert.equal(successfulEnglish.harnessVersions[0].textContent, "0.1.0-rc.test");
 assert.match(successfulEnglish.updated.textContent, /2026/);
+
+for (const lang of ["en", "zh-CN"]) {
+  const skipped = await renderScenario(`skipped-${lang}`, lang, (url) => {
+    if (url.includes("/jobs?")) {
+      return jsonResponse({ jobs: successfulJobs.map((job, i) =>
+        i === 1 ? { ...job, conclusion: "skipped" } : job) });
+    }
+    return successfulFetch(url);
+  });
+  assert.equal(skipped.overall.dataset.state, "unknown");
+  assert.equal(skipped.platforms.windows.dataset.state, "unknown");
+  assert.equal(skipped.platforms.windows.querySelector("[data-detail]").textContent,
+    lang === "en" ? "Check skipped" : "本次检查已跳过");
+
+  const candidateFailure = await renderScenario(`candidate-failed-${lang}`, lang, (url) => {
+    if (url.includes("compatibility.yml/runs")) {
+      return jsonResponse({ workflow_runs: [{ ...compatibilityRun, ...failed }] });
+    }
+    if (url.includes("/jobs?")) {
+      return jsonResponse({ jobs: successfulJobs.map((job, i) => i === 3 ? { ...job, ...failed } : job) });
+    }
+    return successfulFetch(url);
+  });
+  assert.equal(candidateFailure.overall.dataset.state, "blocked");
+  assert.equal(candidateFailure.overall.querySelector("a").href, successfulJobs[3].html_url);
+  assert.equal(candidateFailure.overall.querySelector("a").ariaLabel,
+    lang === "en" ? "Open npm candidate evidence" : "打开 npm 候选版本验证记录");
+  assert.match(candidateFailure.overall.querySelector("[data-overall-message]").textContent,
+    lang === "en" ? /npm candidate failed/ : /npm 候选版本未通过/);
+}
+
+const failedCi = await renderScenario("failed-ci", "en", (url) => {
+  if (url.includes("ci.yml/runs")) return jsonResponse({ workflow_runs: [{ ...ciRun, ...failed }] });
+  return successfulFetch(url);
+});
+assert.equal(failedCi.overall.dataset.state, "blocked");
+assert.equal(failedCi.overall.querySelector("a").href, ciRun.html_url);
+assert.equal(failedCi.overall.querySelector("a").ariaLabel, "Open main CI evidence");
+assert.equal(failedCi.updated.textContent, formatTimestamp(ciRun.updated_at, "en"));
+
+const mixedFailure = await renderScenario("mixed-failure", "en", (url) => {
+  if (url.includes("compatibility.yml/runs")) {
+    return jsonResponse({ workflow_runs: [{ ...compatibilityRun, ...failed }] });
+  }
+  if (url.includes("/jobs?")) {
+    return jsonResponse({ jobs: successfulJobs.map((job, i) => i >= 2 ? { ...job, ...failed } : job) });
+  }
+  return successfulFetch(url);
+});
+assert.equal(mixedFailure.overall.querySelector("a").href, compatibilityRun.html_url);
+assert.doesNotMatch(mixedFailure.overall.querySelector("[data-overall-message]").textContent, /Pinned checks passed/);
 
 const missingChinese = await renderScenario("missing-chinese", "zh-CN", (url) => {
   if (url.includes("/actions/workflows/")) return jsonResponse({ workflow_runs: [] });
