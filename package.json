@@ -72,6 +72,6 @@
     "@tauri-apps/cli": "2.13.0",
     "semver": "7.8.6",
     "typescript": "7.0.2",
-    "vite": "8.4.1"
+    "vite": "8.4.2"
   }
 }
