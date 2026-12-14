@@ -7,16 +7,15 @@ export function workflowState(run) {
 export function jobState(job) {
   if (!job) return "unknown";
   if (job.status !== "completed") return "checking";
-  if (job.conclusion === "success" || job.conclusion === "skipped") return "verified";
-  return "blocked";
+  if (job.conclusion === "skipped") return "unknown";
+  return job.conclusion === "success" ? "verified" : "blocked";
 }
 
-export function overallState(compatibilityRun, ciRun) {
-  const states = [workflowState(compatibilityRun), workflowState(ciRun)];
+export function overallState(compatibilityRun, ciRun, jobs = []) {
+  const states = [workflowState(compatibilityRun), workflowState(ciRun), ...jobs.map(jobState)];
   if (states.includes("blocked")) return "blocked";
   if (states.includes("checking")) return "checking";
-  if (workflowState(compatibilityRun) === "verified") return "verified";
-  return "unknown";
+  return states.includes("unknown") ? "unknown" : "verified";
 }
 
 export function findJob(jobs, fragment) {
