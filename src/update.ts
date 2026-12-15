@@ -117,7 +117,7 @@ function formatCheckedAt(value: number | null): string {
 
 function progressOf(value: UpdateStatus): number {
   if (!value.totalBytes || value.totalBytes <= 0) return 0
-  return Math.min(100, Math.round((value.downloadedBytes / value.totalBytes) * 100))
+  return Math.min(100, Math.floor((value.downloadedBytes * 100) / value.totalBytes))
 }
 
 function render(value: UpdateStatus): void {
@@ -139,13 +139,13 @@ function render(value: UpdateStatus): void {
   if (value.totalBytes) {
     downloadProgress.setAttribute('aria-valuenow', String(progress))
     downloadProgress.removeAttribute('aria-valuetext')
+    progressLabel.textContent = `${formatBytes(value.downloadedBytes)} / ${formatBytes(value.totalBytes)}`
   } else {
+    const transferred = `已下载 ${formatBytes(value.downloadedBytes)}，总大小未知`
     downloadProgress.removeAttribute('aria-valuenow')
-    downloadProgress.setAttribute('aria-valuetext', `已下载 ${formatBytes(value.downloadedBytes)}，正在验证更新包`)
+    downloadProgress.setAttribute('aria-valuetext', transferred)
+    progressLabel.textContent = transferred
   }
-  progressLabel.textContent = value.totalBytes
-    ? `${formatBytes(value.downloadedBytes)} / ${formatBytes(value.totalBytes)}`
-    : `${formatBytes(value.downloadedBytes)} · 正在验证更新包`
 
   const content: Record<UpdatePhase, { badge: string; title: string; detail: string }> = {
     idle: {
