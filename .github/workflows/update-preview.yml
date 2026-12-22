@@ -83,7 +83,7 @@ jobs:
           chmod 755 "$cache_dir/AppRun-x86_64.download"
           mv "$cache_dir/AppRun-x86_64.download" "$cache_dir/AppRun-x86_64"
       - name: Build unsigned OS package and signed updater artifact
-        uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1
+        uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -144,7 +144,7 @@ jobs:
             update-channel/latest.json "$version" "preview-v${version}" \
             update-channel/release.json
       - name: Atomically replace preview channel metadata
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           tag_name: preview-channel
           name: DSH Desk preview update channel
