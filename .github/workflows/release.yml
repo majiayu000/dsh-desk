@@ -199,7 +199,7 @@ jobs:
           chmod 755 "$cache_dir/AppRun-x86_64.download"
           mv "$cache_dir/AppRun-x86_64.download" "$cache_dir/AppRun-x86_64"
       - name: Build platform bundle
-        uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1
+        uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # v1
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
