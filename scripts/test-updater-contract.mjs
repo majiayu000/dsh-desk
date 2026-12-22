@@ -84,7 +84,7 @@ for (const name of readdirSync(capabilityDir).filter((name) => name.endsWith(".j
 
 const workflow = read(".github/workflows/release.yml");
 for (const token of [
-  "tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f",
+  "tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb",
   "TAURI_SIGNING_PRIVATE_KEY",
   "TAURI_SIGNING_PRIVATE_KEY_PASSWORD",
   "tauri_args: '--bundles app'",
@@ -207,7 +207,7 @@ for (const token of [
   "node scripts/validate-update-manifest.mjs",
   "tag_name: preview-channel",
   "overwrite_files: true",
-  "softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60",
+  "softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5",
 ]) {
   assert(updatePreviewWorkflow.includes(token), `Update preview workflow is missing ${token}`);
 }
