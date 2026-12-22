@@ -375,3 +375,28 @@ console.log(JSON.stringify({
     },
   ],
 }, null, 2));
+
+for (const lang of ["en", "zh-CN"]) {
+  let catalogRequests = 0;
+  const complete = await renderScenario(`catalog-not-needed-${lang}`, lang, (url) => {
+    if (url.endsWith("/src/plugin-catalog.json")) catalogRequests++;
+    return successfulFetch(url);
+  });
+  assert.equal(complete.overall.dataset.state, "verified");
+  assert.equal(catalogRequests, 0);
+
+  const partial = await renderScenario(`catalog-after-render-${lang}`, lang, (url) => {
+    if (url.endsWith("/main/package.json")) {
+      return jsonResponse({ dependencies: { "@deepseek-ai/dsh": "0.1.0-rc.test" } });
+    }
+    if (url.endsWith("/src/plugin-catalog.json")) {
+      catalogRequests++;
+      assert.equal(globalThis.document.querySelector("[data-overall]").dataset.state, "verified");
+      assert.match(globalThis.document.querySelector("[data-ci]").querySelector("[data-detail]").textContent, /abcdef0/);
+    }
+    return successfulFetch(url);
+  });
+  assert.equal(catalogRequests, 1);
+  assert.equal(partial.desktopVersions[0].textContent, "catalog-desktop");
+  assert.equal(partial.harnessVersions[0].textContent, "0.1.0-rc.test");
+}

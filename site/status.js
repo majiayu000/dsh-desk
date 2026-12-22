@@ -119,13 +119,11 @@ async function loadRadar() {
     latestRun("compatibility.yml"),
     latestRun("ci.yml"),
     fetchJson(`${rawRoot}/package.json`),
-    fetchJson(`${rawRoot}/src/plugin-catalog.json`),
   ]);
 
   const compatibilityRun = results[0].status === "fulfilled" ? results[0].value : null;
   const ciRun = results[1].status === "fulfilled" ? results[1].value : null;
   const packageData = results[2].status === "fulfilled" ? results[2].value : null;
-  const catalogData = results[3].status === "fulfilled" ? results[3].value : null;
   const [runJobs, runPin] = await Promise.all([
     compatibilityRun
       ? fetchJson(`${apiRoot}/actions/runs/${compatibilityRun.id}/jobs?per_page=100`).catch(() => null)
@@ -178,7 +176,7 @@ async function loadRadar() {
     if (ciIsDecisive) evidenceLink.ariaLabel = copy.ciEvidence;
   }
 
-  renderVersion(packageData, catalogData);
+  renderVersion(packageData, null);
   document.querySelector("[data-compatibility-pin]").textContent = workflowState(compatibilityRun) === "checking"
     ? stateCopy.checking.label : runPin ?? stateCopy.unknown.label;
   if (compatibilityRun?.html_url) document.querySelector("[data-pin-evidence]").href = compatibilityRun.html_url;
@@ -197,6 +195,13 @@ async function loadRadar() {
         document.documentElement.lang || navigator.language,
       )
     : copy.notYetReported;
+
+  if (packageData?.version == null || packageData?.dependencies?.["@deepseek-ai/dsh"] == null) {
+    const catalogData = await fetchJson(
+      `${rawRoot}/src/plugin-catalog.json`, globalThis.AbortSignal?.timeout?.(8000),
+    ).catch(() => null);
+    if (catalogData) renderVersion(packageData, catalogData);
+  }
 }
 
 export const radarReady = loadRadar().catch((error) => {
