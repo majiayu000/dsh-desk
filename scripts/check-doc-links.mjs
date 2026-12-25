@@ -32,7 +32,7 @@ for (const relativeFile of markdownFiles) {
       continue;
     }
 
-    const pathOnly = decodeURIComponent(destination.split("#", 1)[0]);
+    const pathOnly = decodeURIComponent(destination.split(/[?#]/, 1)[0]);
     if (!pathOnly) continue;
 
     const resolved = resolve(dirname(absoluteFile), pathOnly);

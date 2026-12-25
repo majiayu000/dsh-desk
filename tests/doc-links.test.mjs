@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-test("checks the exact tracked and untracked Markdown filenames reported by Git", (t) => {
+function createFixture(t) {
   const root = mkdtempSync(join(tmpdir(), "dsh-doc-links-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   mkdirSync(join(root, "scripts"));
@@ -13,7 +13,12 @@ test("checks the exact tracked and untracked Markdown filenames reported by Git"
   const git = (...args) => execFileSync("git", args, { cwd: root, stdio: "pipe" });
   git("init", "--quiet");
   git("config", "core.quotePath", "true");
+  const check = () => spawnSync(process.execPath, ["scripts/check-doc-links.mjs"], { cwd: root, encoding: "utf8" });
+  return { root, git, check };
+}
 
+test("checks the exact tracked and untracked Markdown filenames reported by Git", (t) => {
+  const { root, git, check } = createFixture(t);
   mkdirSync(join(root, "文档"));
   writeFileSync(join(root, "README.md"), "# Home\n");
   writeFileSync(join(root, "文档", "入门.md"), "[Home](../README.md)\n");
@@ -21,7 +26,6 @@ test("checks the exact tracked and untracked Markdown filenames reported by Git"
   const untracked = " 草稿.md";
   writeFileSync(join(root, untracked), "[Home](README.md)\n");
 
-  const check = () => spawnSync(process.execPath, ["scripts/check-doc-links.mjs"], { cwd: root, encoding: "utf8" });
   const valid = check();
   assert.equal(valid.status, 0, valid.stderr);
   assert.equal(JSON.parse(valid.stdout).signals[0].signal.markdown_files, 3);
@@ -30,4 +34,22 @@ test("checks the exact tracked and untracked Markdown filenames reported by Git"
   const invalid = check();
   assert.equal(invalid.status, 1);
   assert.ok(invalid.stderr.includes(untracked + ": missing local link target missing.md"), invalid.stderr);
+});
+
+test("checks the path before a query or fragment, keeping encoded filename characters", (t) => {
+  const { root, check } = createFixture(t);
+  writeFileSync(join(root, "guide#1.md"), "# Guide\n");
+  writeFileSync(join(root, "README.md"), [
+    "[Guide](guide%231.md?plain=1#L1)",
+    "[Same document](?plain=1)",
+  ].join("\n"));
+
+  const valid = check();
+  assert.equal(valid.status, 0, valid.stderr);
+  assert.equal(JSON.parse(valid.stdout).signals[0].signal.markdown_files, 2);
+
+  writeFileSync(join(root, "README.md"), "[Missing](missing.md?plain=1#L1)\n");
+  const invalid = check();
+  assert.equal(invalid.status, 1);
+  assert.ok(invalid.stderr.includes("README.md: missing local link target missing.md?plain=1#L1"), invalid.stderr);
 });
