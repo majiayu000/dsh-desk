@@ -76,7 +76,24 @@ export function stageReleaseArtifacts(platform, bundleRoot, outputDirectory, opt
     if (existsSync(destination)) {
       throw new Error(`Refusing to overwrite staged release artifact: ${destination}`);
     }
-    copyFileSync(matches[0], destination);
+    if (suffix.endsWith(".sha256")) {
+      // The checksum writer records the build filename; release assets use dotted names.
+      const sourceName = basename(matches[0], ".sha256");
+      const publishedName = basename(destination, ".sha256");
+      const checksum = /^([0-9a-f]{64})  ([^\r\n]+)\r?\n?$/i.exec(
+        readFileSync(matches[0], "utf8"),
+      );
+      if (
+        !checksum ||
+        checksum[2] !== sourceName ||
+        !staged.includes(join(destinationRoot, publishedName))
+      ) {
+        throw new Error(`Checksum must name its staged installer: ${sourceName}`);
+      }
+      writeFileSync(destination, `${checksum[1]}  ${publishedName}\n`);
+    } else {
+      copyFileSync(matches[0], destination);
+    }
     staged.push(destination);
   }
   return staged;
