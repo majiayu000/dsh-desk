@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import test from 'node:test'
+import { runInNewContext } from 'node:vm'
+
+const source = readFileSync(new URL('../public/companion-sw.js', import.meta.url), 'utf8')
+const origin = 'https://example.test'
+const keyOf = (request) => new URL(typeof request === 'string' ? request : request.url, origin).href
+
+function worker() {
+  const listeners = new Map()
+  const stores = new Map()
+  const caches = {
+    keys: async () => [...stores.keys()],
+    delete: async (name) => stores.delete(name),
+    async open(name) {
+      if (!stores.has(name)) stores.set(name, new Map())
+      const entries = stores.get(name)
+      return {
+        addAll: async (paths) => {
+          for (const path of paths) entries.set(keyOf(path), new Response('companion ' + path))
+        },
+        match: async (request) => entries.get(keyOf(request))?.clone(),
+        put: async (request, response) => entries.set(keyOf(request), response),
+      }
+    },
+    async match(request, options) {
+      for (const [name, entries] of stores) {
+        if (options?.cacheName !== undefined && options.cacheName !== name) continue
+        const response = entries.get(keyOf(request))
+        if (response) return response.clone()
+      }
+    },
+  }
+  const self = {
+    location: { origin },
+    addEventListener: (name, handler) => listeners.set(name, handler),
+    skipWaiting() {},
+    clients: { claim() {} },
+  }
+  runInNewContext(source, { self, caches, URL, Response, fetch: async () => { throw Error('offline') } })
+  return {
+    caches,
+    async fire(name, event = {}) {
+      let result
+      const capture = (promise) => { result = promise }
+      listeners.get(name)({ ...event, waitUntil: capture, respondWith: capture })
+      return result
+    },
+  }
+}
+
+test('activation clears stale companion versions without deleting sibling apps’ caches', async () => {
+  const { caches, fire } = worker()
+  await fire('install')
+  const [current] = await caches.keys()
+  await caches.open('dsh-companion-v0')
+  await caches.open('dsh-companion-videos')
+  await (await caches.open('sibling-app')).put('/notes', new Response('saved offline'))
+  await fire('activate')
+  assert.deepEqual(await caches.keys(), [current, 'dsh-companion-videos', 'sibling-app'])
+  assert.equal(await (await caches.match('/notes')).text(), 'saved offline')
+})
+
+test('offline fetch reads the companion cache for exact URLs and navigation fallback', async () => {
+  const { caches, fire } = worker()
+  // CacheStorage.match would see this older sibling cache first, including at shared URLs.
+  const sibling = await caches.open('sibling-app')
+  await sibling.put('/companion.html', new Response('sibling shell'))
+  await sibling.put('/assets/sibling.js', new Response('sibling asset'))
+  await fire('install')
+  const offline = (path, mode) => fire('fetch', { request: { url: keyOf(path), method: 'GET', mode } })
+  assert.equal(await (await offline('/companion.html', 'navigate')).text(), 'companion /companion.html')
+  assert.equal(await (await offline('/companion.html?view=latest', 'navigate')).text(), 'companion /companion.html')
+  assert.equal((await offline('/assets/sibling.js', 'cors')).type, 'error')
+})
+
+test('an uncached offline navigation returns a network error response', async () => {
+  const { fire } = worker()
+  const response = await fire('fetch', { request: { url: keyOf('/companion.html?view=latest'), method: 'GET', mode: 'navigate' } })
+  assert.equal(response?.type, 'error')
+})
