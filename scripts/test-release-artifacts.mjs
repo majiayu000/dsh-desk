@@ -1,3 +1,5 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
@@ -8,6 +10,23 @@ import {
 } from "./lib/release-artifacts.mjs";
 
 const directory = mkdtempSync(resolve(tmpdir(), "dsh-release-artifacts-"));
+const fixture = "fixture";
+const fixtureDigest = createHash("sha256").update(fixture).digest("hex");
+function writeBundleFile(root, name) {
+  const contents = name.endsWith(".sha256")
+    ? `${fixtureDigest}  ${name.slice(0, -".sha256".length)}\n`
+    : fixture;
+  writeFileSync(join(root, name), contents);
+}
+function assertStagedChecksum(root, installer) {
+  const bytes = readFileSync(join(root, installer));
+  const digest = createHash("sha256").update(bytes).digest("hex");
+  assert.equal(
+    readFileSync(join(root, `${installer}.sha256`), "utf8"),
+    `${digest}  ${installer}\n`,
+  );
+}
+
 const version = "0.1.0-alpha.10";
 const tag = `v${version}`;
 const signature = Buffer.from(
@@ -38,9 +57,11 @@ try {
     ".deb.sha256",
     ".deb.sig",
   ]) {
-    writeFileSync(join(bundleRoot, "nested", `DSH.Desk${suffix}`), "fixture");
+    writeBundleFile(join(bundleRoot, "nested"), `DSH.Desk${suffix}`);
   }
   const staged = stageReleaseArtifacts("linux", bundleRoot, stagedRoot);
+  assertStagedChecksum(stagedRoot, "DSH.Desk.AppImage");
+  assertStagedChecksum(stagedRoot, "DSH.Desk.deb");
   if (staged.length !== 6) throw new Error(`Expected 6 staged Linux artifacts, got ${staged.length}`);
   if (!isReleaseInstaller(bundleRoot, join(bundleRoot, "appimage", "DSH.Desk.AppImage"))) {
     throw new Error("Top-level AppImage installer was not recognized");
@@ -55,7 +76,7 @@ try {
   const stagedMacRoot = join(directory, "staged-mac");
   mkdirSync(join(macBundleRoot, "nested"), { recursive: true });
   for (const suffix of [".dmg", ".dmg.sha256", ".app.tar.gz", ".app.tar.gz.sig"]) {
-    writeFileSync(join(macBundleRoot, "nested", `DSH Desk${suffix}`), "fixture");
+    writeBundleFile(join(macBundleRoot, "nested"), `DSH Desk${suffix}`);
   }
   const stagedMac = stageReleaseArtifacts("macos", macBundleRoot, stagedMacRoot, {
     macArchitecture: "aarch64",
@@ -68,6 +89,20 @@ try {
   ) {
     throw new Error("macOS updater artifacts were not architecture-qualified before publishing");
   }
+  assertStagedChecksum(stagedMacRoot, "DSH.Desk.dmg");
+  const originalChecksum = join(macBundleRoot, "nested", "DSH Desk.dmg.sha256");
+  assert.equal(readFileSync(originalChecksum, "utf8"), `${fixtureDigest}  DSH Desk.dmg\n`);
+  assert.equal(
+    readFileSync(join(stagedMacRoot, `DSH.Desk_${version}_aarch64.app.tar.gz.sig`), "utf8"),
+    fixture,
+  );
+  writeFileSync(originalChecksum, `${fixtureDigest}  other.dmg\n`);
+  const invalidRoot = join(directory, "invalid-mac");
+  assert.throws(
+    () => stageReleaseArtifacts("macos", macBundleRoot, invalidRoot, { macArchitecture: "aarch64", version }),
+    /Checksum must name its staged installer/,
+  );
+  rmSync(invalidRoot, { recursive: true, force: true });
   rmSync(macBundleRoot, { recursive: true, force: true });
   rmSync(stagedMacRoot, { recursive: true, force: true });
 
