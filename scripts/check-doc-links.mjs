@@ -5,14 +5,13 @@ import { execFileSync } from "node:child_process";
 const projectRoot = resolve(import.meta.dirname, "..");
 const markdownFiles = execFileSync(
   "git",
-  ["ls-files", "--cached", "--others", "--exclude-standard", "--", "*.md"],
+  ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.md"],
   {
     cwd: projectRoot,
     encoding: "utf8",
   },
 )
-  .trim()
-  .split("\n")
+  .split("\0")
   .filter(Boolean);
 
 const failures = [];
