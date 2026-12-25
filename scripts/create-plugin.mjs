@@ -1,5 +1,5 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { basename, resolve } from "node:path";
+import { resolve } from "node:path";
 
 const projectRoot = resolve(import.meta.dirname, "..");
 const [targetValue, packageName] = process.argv.slice(2);
@@ -23,7 +23,6 @@ writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
 
 const readmePath = resolve(target, "README.md");
 const readme = readFileSync(readmePath, "utf8")
-  .replaceAll("@your-scope/dsh-plugin-example", packageName)
-  .replaceAll("dsh-plugin-example", basename(target));
+  .replaceAll("@your-scope/dsh-plugin-example", packageName);
 writeFileSync(readmePath, readme);
 console.log(`Created ${packageName} at ${target}`);
