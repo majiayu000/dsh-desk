@@ -8,7 +8,7 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(caches.keys().then((keys) => Promise.all(
-    keys.filter((key) => key !== CACHE).map((key) => caches.delete(key)),
+    keys.filter((key) => key !== CACHE && /^dsh-companion-v\d+$/.test(key)).map((key) => caches.delete(key)),
   )))
   self.clients.claim()
 })
@@ -22,11 +22,14 @@ self.addEventListener('fetch', (event) => {
     const copy = response.clone()
     caches.open(CACHE).then((cache) => cache.put(event.request, copy))
     return response
-  }).catch(() => caches.match(event.request).then((response) => {
+  }).catch(async () => {
+    const cache = await caches.open(CACHE)
+    const response = await cache.match(event.request)
     if (response) return response
     if (event.request.mode === 'navigate' && url.pathname === '/companion.html') {
-      return caches.match('/companion.html')
+      const shell = await cache.match('/companion.html')
+      if (shell) return shell
     }
     return Response.error()
-  })))
+  }))
 })
