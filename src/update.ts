@@ -272,12 +272,15 @@ autoDownload.addEventListener('change', async () => {
   preferenceBusy = true
   autoDownload.disabled = true
   try {
-    render(await invokeStatus('set_update_auto_download', { enabled: autoDownload.checked }))
+    await invokeStatus('set_update_auto_download', { enabled: autoDownload.checked })
+    // A preference acknowledgement can contain a pre-download snapshot. Read the
+    // current state through the same ordered path as status events and actions.
+    if (!disposed) await refreshStatus()
   } catch {
-    autoDownload.checked = status.autoDownload
+    if (!disposed) autoDownload.checked = status.autoDownload
   } finally {
     preferenceBusy = false
-    if (status) render(status)
+    if (!disposed && status) render(status)
   }
 })
 

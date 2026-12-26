@@ -17,9 +17,10 @@ const hooks = registerHooks({
 test.after(() => hooks.deregister())
 
 let pageNumber = 0
-async function openPage(t) {
+async function openPage(t, setPreference) {
   const elements = new Map()
   const reads = []
+  const handlers = new Map()
   let publish
   let close
   globalThis.document = {
@@ -27,7 +28,7 @@ async function openPage(t) {
       if (!elements.has(selector)) {
         elements.set(selector, {
           dataset: {}, style: { setProperty() {} },
-          addEventListener() {}, setAttribute() {}, removeAttribute() {},
+          addEventListener(name, handler) { handlers.set(`${selector}:${name}`, handler) }, setAttribute() {}, removeAttribute() {},
         })
       }
       return elements.get(selector)
@@ -40,7 +41,8 @@ async function openPage(t) {
       publish = handler
       return () => {}
     },
-    invoke(name) {
+    invoke(name, args) {
+      if (name === 'set_update_auto_download') return setPreference(args)
       assert.equal(name, 'get_update_status')
       const read = Promise.withResolvers()
       reads.push(read)
@@ -55,7 +57,11 @@ async function openPage(t) {
   await import('../src/update.ts?updatePage=' + ++pageNumber)
   assert.equal(reads.length, 1)
   return {
-    elements, initial: reads[0], close,
+    elements, initial: reads[0], close, reads,
+    changeAutoDownload(checked) {
+      elements.get('#auto-download').checked = checked
+      return handlers.get('#auto-download:change')()
+    },
     refresh() {
       const previous = reads.length
       publish()
@@ -102,4 +108,59 @@ test('closing the window also invalidates a pending read failure', async (t) => 
   initial.reject(new Error('closed window'))
   await nextTurn()
   assert.equal(elements.get('#status-orbit').dataset.phase, undefined)
+})
+
+test('a delayed preference reply cannot replace a newer install-ready state', async (t) => {
+  const preference = Promise.withResolvers()
+  const { initial, changeAutoDownload, refresh, elements, reads } = await openPage(t, ({ enabled }) => {
+    assert.equal(enabled, true)
+    return preference.promise
+  })
+  const available = { ...ready, phase: 'available', downloadReady: false, downloadedBytes: 0 }
+  initial.resolve(available)
+  await nextTurn()
+  const change = changeAutoDownload(true)
+  const latest = { ...ready, autoDownload: true }
+  refresh().resolve(latest)
+  await nextTurn()
+  assert.equal(elements.get('#primary-action').textContent, '重启并安装')
+
+  preference.resolve({ ...available, autoDownload: true })
+  await nextTurn()
+  assert.equal(elements.get('#status-orbit').dataset.phase, 'ready')
+  reads.at(-1).resolve(latest)
+  await change
+  assert.equal(elements.get('#status-orbit').dataset.phase, 'ready')
+  assert.equal(elements.get('#primary-action').textContent, '重启并安装')
+  assert.equal(elements.get('#auto-download').checked, true)
+  assert.equal(elements.get('#auto-download').disabled, false)
+})
+
+test('a preference write without an event reconciles from the current status', async (t) => {
+  const initialState = { ...ready, phase: 'available', downloadReady: false, downloadedBytes: 0 }
+  const current = { ...initialState, phase: 'downloading', autoDownload: true }
+  const { initial, changeAutoDownload, elements, reads } = await openPage(t, async () => ({
+    ...initialState, autoDownload: true,
+  }))
+  initial.resolve(initialState)
+  await nextTurn()
+  const change = changeAutoDownload(true)
+  await nextTurn()
+  reads.at(-1).resolve(current)
+  await change
+  assert.equal(elements.get('#status-orbit').dataset.phase, 'downloading')
+  assert.equal(elements.get('#auto-download').checked, true)
+})
+
+test('a preference reply after pagehide does not start a read or update the closed page', async (t) => {
+  const preference = Promise.withResolvers()
+  const { initial, changeAutoDownload, elements, close, reads } = await openPage(t, () => preference.promise)
+  initial.resolve(ready)
+  await nextTurn()
+  const change = changeAutoDownload(true)
+  close()
+  preference.resolve({ ...ready, phase: 'downloading', downloadReady: false, autoDownload: true })
+  await change
+  assert.equal(reads.length, 1)
+  assert.equal(elements.get('#status-orbit').dataset.phase, 'ready')
 })
