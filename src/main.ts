@@ -53,11 +53,19 @@ retry.addEventListener('click', async () => {
 logs.addEventListener('click', () => invoke('open_diagnostic_folder'))
 
 async function initialize(): Promise<void> {
-  await listen<RuntimeStatus>('runtime-status', ({ payload }) => render(payload))
+  let revision = 0
+  await listen<RuntimeStatus>('runtime-status', ({ payload }) => {
+    revision++
+    render(payload)
+  })
 
+  // An event received while the initial read is pending supersedes its reply.
+  const readRevision = revision
   try {
-    render(await invoke<RuntimeStatus>('get_runtime_status'))
+    const snapshot = await invoke<RuntimeStatus>('get_runtime_status')
+    if (readRevision === revision) render(snapshot)
   } catch (error) {
+    if (readRevision !== revision) return
     render({
       phase: 'failed',
       url: null,
