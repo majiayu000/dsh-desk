@@ -18,6 +18,7 @@ interface StoredSession {
   key: CryptoKey
   lastSequence: number
   fingerprint: string
+  lastSnapshotAt?: number
   snapshots: TaskSnapshot[]
 }
 
@@ -139,9 +140,12 @@ function renderTasks(): void {
     article.append(rail, content, time)
     taskList.append(article)
   }
-  updatedAt.textContent = `更新于 ${new Intl.DateTimeFormat('zh-CN', {
-    hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
-  }).format(new Date())}`
+  const receivedAt = session?.lastSnapshotAt
+  updatedAt.textContent = receivedAt === undefined
+    ? (tasks.size ? '任务更新时间未知' : '尚无任务更新')
+    : `上次收到任务更新：${new Intl.DateTimeFormat('zh-CN', {
+      dateStyle: 'medium', timeStyle: 'medium',
+    }).format(receivedAt)}`
 }
 
 async function pair(offer: PairingOffer): Promise<StoredSession> {
@@ -194,6 +198,7 @@ async function poll(): Promise<void> {
       tasks,
       body.messages,
     )
+    if (result.accepted > 0) session.lastSnapshotAt = Date.now()
     session.lastSequence = result.lastSequence
     if (body.messages.length > 0) {
       session.snapshots = [...tasks.values()]
