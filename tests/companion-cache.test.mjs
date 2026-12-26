@@ -7,7 +7,10 @@ const source = readFileSync(new URL('../public/companion-sw.js', import.meta.url
 const origin = 'https://example.test'
 const keyOf = (request) => new URL(typeof request === 'string' ? request : request.url, origin).href
 
-function worker(fetch = async () => { throw Error('offline') }) {
+function worker(serve = async () => { throw Error('offline') }, installFile = (path) => new Response('companion ' + path)) {
+  const fetch = (request, options) => typeof request === 'string'
+    ? installFile(request, options)
+    : serve(request, options)
   const listeners = new Map()
   const stores = new Map()
   const caches = {
@@ -18,7 +21,12 @@ function worker(fetch = async () => { throw Error('offline') }) {
       const entries = stores.get(name)
       return {
         addAll: async (paths) => {
-          for (const path of paths) entries.set(keyOf(path), new Response('companion ' + path))
+          const files = await Promise.all(paths.map(async (path) => {
+            const response = await installFile(path)
+            if (!response.ok) throw Error('Missing install asset: ' + path)
+            return [keyOf(path), response]
+          }))
+          for (const [path, response] of files) entries.set(path, response)
         },
         match: async (request) => entries.get(keyOf(request))?.clone(),
         put: async (request, response) => entries.set(keyOf(request), response),
@@ -168,4 +176,35 @@ test('a cache storage failure does not turn a good online response into an error
   const request = { url: keyOf('/assets/online-only.js'), method: 'GET' }
   assert.equal(await (await fire('fetch', { request }, lifetime)).text(), 'online only')
   await Promise.all(lifetime)
+})
+
+test('first offline reload can load the entry module, preloaded chunks and stylesheet', async () => {
+  const assets = ['/assets/companion-abc.js', '/assets/shared-def.js', '/assets/companion-xyz.css']
+  const html = `<script type="module" crossorigin src="${assets[0]}"></script>
+    <link rel="modulepreload" crossorigin href="${assets[1]}">
+    <link rel="stylesheet" crossorigin href="${assets[2]}">`
+  const { fire } = worker(undefined, (path) => new Response(path === '/companion.html' ? html : 'file:' + path))
+  await fire('install')
+  await fire('activate')
+
+  // No controlled online fetches: the first navigation after installation is offline.
+  async function offline(path, mode) {
+    return fire('fetch', { request: { url: keyOf(path), method: 'GET', mode } })
+  }
+  assert.equal(await (await offline('/companion.html', 'navigate')).text(), html)
+  for (const path of assets) assert.equal(await (await offline(path, 'cors')).text(), 'file:' + path)
+  assert.equal((await offline('/assets/unrelated.js', 'cors')).type, 'error')
+})
+
+test('a missing boot asset rejects installation before replacing the cached page', async () => {
+  let html = '<script type="module" src="/assets/first.js"></script>'
+  const first = html
+  const { fire } = worker(undefined, (path) => path === '/assets/missing.js'
+    ? new Response('missing', { status: 404 })
+    : new Response(path === '/companion.html' ? html : 'file:' + path))
+  await fire('install')
+  html = '<script type="module" src="/assets/missing.js"></script>'
+  await assert.rejects(fire('install'), /Missing install asset/)
+  const old = await fire('fetch', { request: { url: keyOf('/companion.html'), method: 'GET', mode: 'navigate' } })
+  assert.equal(await old.text(), first)
 })

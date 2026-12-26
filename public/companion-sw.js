@@ -1,8 +1,26 @@
-const CACHE = 'dsh-companion-v2'
+const CACHE = 'dsh-companion-v3'
 const SHELL = ['/companion.html', '/companion.webmanifest', '/companion-icon.svg']
 
+async function installShell() {
+  // The first page loads its Vite bundles before this worker controls any requests.
+  // Use the exact shell response we are going to store to discover its built assets.
+  const [page, ...staticFiles] = SHELL
+  const response = await fetch(page, { cache: 'reload' })
+  if (response.status !== 200) throw Error('Could not load the companion shell')
+  const html = await response.clone().text()
+  const assets = new Set(staticFiles)
+  for (const tag of html.matchAll(/<(?:script|link)\b[^>]*>/gi)) {
+    const path = /\s(?:src|href)\s*=\s*(["'])(\/assets\/[^"']+)\1/i.exec(tag[0])?.[2]
+    if (path) assets.add(path)
+  }
+  const cache = await caches.open(CACHE)
+  // Do not replace the offline page if any of its new dependencies is missing.
+  await cache.addAll([...assets])
+  await cache.put(page, response)
+}
+
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)))
+  event.waitUntil(installShell())
   self.skipWaiting()
 })
 
