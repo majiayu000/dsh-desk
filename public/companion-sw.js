@@ -22,7 +22,10 @@ self.addEventListener('fetch', (event) => {
     // Only a complete successful response may replace the known-good offline copy.
     if (response.status !== 200) return response
     const copy = response.clone()
-    caches.open(CACHE).then((cache) => cache.put(event.request, copy))
+    // Keep the worker alive through the write without holding up the online response.
+    event.waitUntil(caches.open(CACHE).then((cache) => cache.put(event.request, copy)).catch(() => {
+      // Offline storage is best effort (for example, when the cache quota is full).
+    }))
     return response
   }).catch(async () => {
     const cache = await caches.open(CACHE)
