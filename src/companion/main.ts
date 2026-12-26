@@ -248,14 +248,15 @@ installButton.addEventListener('click', async () => {
   installButton.hidden = true
 })
 
-async function initialize(): Promise<void> {
-  if ('serviceWorker' in navigator) {
-    try {
-      await navigator.serviceWorker.register('/companion-sw.js')
-    } catch {
-      // Offline caching is optional; pairing and polling must still start.
-    }
+async function registerOfflineCache(): Promise<void> {
+  try {
+    await navigator.serviceWorker?.register('/companion-sw.js')
+  } catch {
+    // Offline caching is optional; pairing and polling must still start.
   }
+}
+
+async function initialize(): Promise<void> {
   try {
     if (location.hash.includes('pair=')) {
       const offer = decodePairingFragment(location.hash)
@@ -272,4 +273,6 @@ async function initialize(): Promise<void> {
   }
 }
 
+// A slow worker update must not delay restoring tasks or pairing this page.
+void registerOfflineCache()
 void initialize()
