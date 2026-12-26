@@ -41,11 +41,14 @@ function worker(fetch = async () => { throw Error('offline') }) {
   runInNewContext(source, { self, caches, URL, Response, fetch })
   return {
     caches,
-    async fire(name, event = {}) {
-      let result
-      const capture = (promise) => { result = promise }
-      listeners.get(name)({ ...event, waitUntil: capture, respondWith: capture })
-      return result
+    async fire(name, event = {}, lifetime = []) {
+      let response
+      listeners.get(name)({
+        ...event,
+        waitUntil: (promise) => lifetime.push(promise),
+        respondWith: (promise) => { response = promise },
+      })
+      return name === 'fetch' ? response : Promise.all(lifetime)
     },
   }
 }
@@ -115,4 +118,54 @@ test('a complete online asset remains available offline', async () => {
   assert.equal(await (await fire('fetch', { request: asset })).text(), 'complete asset')
   online = false
   assert.equal(await (await fire('fetch', { request: asset })).text(), 'complete asset')
+})
+
+test('the network response streams while the fetch event keeps its offline write alive', async () => {
+  let online = true
+  const { fire, caches } = worker(async () => {
+    if (!online) throw Error('offline')
+    return new Response('complete asset')
+  })
+  const open = caches.open.bind(caches)
+  const gate = Promise.withResolvers()
+  const started = Promise.withResolvers()
+  caches.open = async (name) => {
+    const cache = await open(name)
+    return {
+      ...cache,
+      async put(request, response) {
+        started.resolve()
+        await gate.promise
+        return cache.put(request, response)
+      },
+    }
+  }
+
+  const request = { url: keyOf('/assets/delayed.js'), method: 'GET' }
+  const lifetime = []
+  try {
+    const response = await fire('fetch', { request }, lifetime)
+    assert.equal(await response.text(), 'complete asset')
+    await started.promise
+    assert.equal(lifetime.length, 1, 'cache write must extend the fetch event lifetime')
+    let finished = false
+    const completion = Promise.all(lifetime).then(() => { finished = true })
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.equal(finished, false, 'the event must stay alive until put settles')
+    gate.resolve()
+    await completion
+  } finally {
+    gate.resolve()
+  }
+  online = false
+  assert.equal(await (await fire('fetch', { request })).text(), 'complete asset')
+})
+
+test('a cache storage failure does not turn a good online response into an error', async () => {
+  const { fire, caches } = worker(async () => new Response('online only'))
+  caches.open = async () => { throw Error('storage unavailable') }
+  const lifetime = []
+  const request = { url: keyOf('/assets/online-only.js'), method: 'GET' }
+  assert.equal(await (await fire('fetch', { request }, lifetime)).text(), 'online only')
+  await Promise.all(lifetime)
 })
