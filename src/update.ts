@@ -214,7 +214,27 @@ function render(value: UpdateStatus): void {
 
 async function refreshStatus(): Promise<void> {
   const sequence = ++refreshSequence
-  const value = await invokeStatus('get_update_status')
+  let value: UpdateStatus
+  try {
+    value = await invokeStatus('get_update_status')
+  } catch (error) {
+    // A superseded or closed-window read no longer owns the UI, even on failure.
+    if (disposed || sequence !== refreshSequence) return
+    if (status) throw error
+    render({
+      phase: 'error',
+      currentVersion: '—',
+      availableVersion: null,
+      notes: null,
+      downloadedBytes: 0,
+      totalBytes: null,
+      checkedAt: null,
+      autoDownload: false,
+      downloadReady: false,
+      error: String(error),
+    })
+    return
+  }
   if (!disposed && sequence === refreshSequence) render(value)
 }
 
@@ -270,22 +290,7 @@ async function initialize(): Promise<void> {
     return
   }
   unlistenStatus = stopListening
-  try {
-    await refreshStatus()
-  } catch (error) {
-    render({
-      phase: 'error',
-      currentVersion: '—',
-      availableVersion: null,
-      notes: null,
-      downloadedBytes: 0,
-      totalBytes: null,
-      checkedAt: null,
-      autoDownload: false,
-      downloadReady: false,
-      error: String(error),
-    })
-  }
+  await refreshStatus()
 }
 
 window.addEventListener('pagehide', () => {
