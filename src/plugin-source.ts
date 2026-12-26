@@ -7,6 +7,9 @@ const PLUGIN_ADD_PREFIX =
   /(?:^|[^A-Za-z0-9._-])dsh(?:\.exe)?\s+plugin(?:\s+--profile\s+[A-Za-z]+)?\s+add\s+/i
 
 function cleanOperand(value: string): string {
+  // An explicit local path is already an operand: trailing dots or parentheses
+  // can name a different directory (for example, file:.. or ./plugin(v2)).
+  if (/^(?:file:|\.{1,2}(?:[\\/]|$)|[\\/]|[a-z]:[\\/])/i.test(value)) return value
   return value.replace(/[.,;:)]+$/g, '')
 }
 

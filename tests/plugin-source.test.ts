@@ -60,3 +60,16 @@ test('clipboard detection only fires for an explicit plugin add command', () => 
   assert.equal(clipboardPluginSource('dsh plugin --profile web why @scope/plugin'), null)
   assert.equal(clipboardPluginSource(''), null)
 })
+
+test('copied commands preserve unquoted local path operands', () => {
+  const paths = [
+    'file:.', 'file:..', '.', '..', '../..', './plugin(v2)', '/tmp/demo.',
+    String.raw`C:\samples\Demo(v2)`,
+  ]
+  for (const operand of paths) {
+    const command = `dsh plugin --profile web add ${operand}`
+    assert.deepEqual(parsePluginInstallInput(command), { operand, fromCommand: true })
+    assert.equal(clipboardPluginSource(command), operand)
+  }
+  assert.equal(clipboardPluginSource('Try dsh plugin add @scope/plugin.'), '@scope/plugin')
+})
