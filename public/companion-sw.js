@@ -19,6 +19,8 @@ self.addEventListener('fetch', (event) => {
   const assetRequest = url.pathname.startsWith('/assets/')
   if (event.request.method !== 'GET' || url.origin !== self.location.origin || (!shellRequest && !assetRequest)) return
   event.respondWith(fetch(event.request).then((response) => {
+    // Only a complete successful response may replace the known-good offline copy.
+    if (response.status !== 200) return response
     const copy = response.clone()
     caches.open(CACHE).then((cache) => cache.put(event.request, copy))
     return response

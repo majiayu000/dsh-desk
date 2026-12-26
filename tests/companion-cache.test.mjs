@@ -7,7 +7,7 @@ const source = readFileSync(new URL('../public/companion-sw.js', import.meta.url
 const origin = 'https://example.test'
 const keyOf = (request) => new URL(typeof request === 'string' ? request : request.url, origin).href
 
-function worker() {
+function worker(fetch = async () => { throw Error('offline') }) {
   const listeners = new Map()
   const stores = new Map()
   const caches = {
@@ -38,7 +38,7 @@ function worker() {
     skipWaiting() {},
     clients: { claim() {} },
   }
-  runInNewContext(source, { self, caches, URL, Response, fetch: async () => { throw Error('offline') } })
+  runInNewContext(source, { self, caches, URL, Response, fetch })
   return {
     caches,
     async fire(name, event = {}) {
@@ -79,4 +79,40 @@ test('an uncached offline navigation returns a network error response', async ()
   const { fire } = worker()
   const response = await fire('fetch', { request: { url: keyOf('/companion.html?view=latest'), method: 'GET', mode: 'navigate' } })
   assert.equal(response?.type, 'error')
+})
+
+test('HTTP errors and partial responses never replace a working offline copy', async () => {
+  let networkResponse
+  const { fire } = worker(async () => {
+    if (!networkResponse) throw Error('offline')
+    return networkResponse.clone()
+  })
+  const request = (path) => fire('fetch', { request: { url: keyOf(path), method: 'GET' } })
+
+  await fire('install')
+  for (const status of [404, 503, 206]) {
+    networkResponse = new Response('not a complete shell', { status })
+    assert.equal((await request('/companion.html')).status, status, 'preserve the network response')
+    networkResponse = null
+    const cached = await request('/companion.html')
+    assert.equal(cached.status, 200)
+    assert.equal(await cached.text(), 'companion /companion.html')
+  }
+
+  networkResponse = new Response('missing', { status: 404 })
+  assert.equal((await request('/assets/absent.js')).status, 404)
+  networkResponse = null
+  assert.equal((await request('/assets/absent.js')).type, 'error')
+})
+
+test('a complete online asset remains available offline', async () => {
+  let online = true
+  const { fire } = worker(async () => {
+    if (!online) throw Error('offline')
+    return new Response('complete asset')
+  })
+  const asset = { url: keyOf('/assets/companion.js'), method: 'GET' }
+  assert.equal(await (await fire('fetch', { request: asset })).text(), 'complete asset')
+  online = false
+  assert.equal(await (await fire('fetch', { request: asset })).text(), 'complete asset')
 })
