@@ -19,7 +19,7 @@ function success(result) {
 }
 
 let pageNumber = 0
-async function openPage(t, initial, fetch) {
+async function openPage(t, initial, fetch, { navigator = {}, afterImport } = {}) {
   let saved = structuredClone(initial)
   const nodes = new Map()
   const element = () => ({
@@ -34,6 +34,7 @@ async function openPage(t, initial, fetch) {
       },
       createElement: element,
     },
+    navigator,
     location: { hash: '' },
     window: { addEventListener() {}, setTimeout() { scheduled.resolve(); return 1 } },
     indexedDB: {
@@ -63,6 +64,7 @@ async function openPage(t, initial, fetch) {
     })
   }
   await import('../src/companion/main.ts?page=' + ++pageNumber)
+  await afterImport?.(nodes)
   await scheduled.promise
   return { saved, label: nodes.get('#updated-at').textContent }
 }
@@ -116,4 +118,30 @@ test('a newly accepted snapshot saves the receipt time with the snapshots', asyn
   assert.deepEqual(result.saved.snapshots, [task])
   assert.equal(result.saved.lastSnapshotAt, now)
   assert.equal(result.label, labelAt(now))
+})
+
+test('a pending service worker registration does not delay restored tasks or polling', async (t) => {
+  const registration = Promise.withResolvers()
+  let script
+  let polls = 0
+  let whilePending
+  const { label } = await openPage(t, session, async () => {
+    polls++
+    throw Error('offline')
+  }, {
+    navigator: { serviceWorker: { register(path) { script = path; return registration.promise } } },
+    async afterImport(nodes) {
+      await new Promise((resolve) => setImmediate(resolve))
+      whilePending = {
+        tasksVisible: nodes.get('#task-panel').hidden === false,
+        label: nodes.get('#updated-at').textContent,
+        polls,
+      }
+      registration.reject(Error('worker update unavailable'))
+    },
+  })
+
+  assert.equal(script, '/companion-sw.js')
+  assert.deepEqual(whilePending, { tasksVisible: true, label: '任务更新时间未知', polls: 1 })
+  assert.equal(label, '任务更新时间未知')
 })
