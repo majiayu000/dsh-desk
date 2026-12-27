@@ -24,6 +24,13 @@ function parseAddOperand(rest: string): string | null {
     return inner.length > 0 ? inner : null
   }
 
+  // Only shell-style local paths opt into backslash quoting. Windows drive and
+  // UNC operands keep their literal separators; raw inputs never reach here.
+  if (/^(?:file:)?(?:\.{1,2}\/|\/(?!\/))/i.test(value)) {
+    const token = value.match(/^(?:\\[^\r\n]|[^\s'"`\\]|\\$)+/)?.[0]
+    if (token && /\\[ \t]/.test(token)) return token.replace(/\\([^\r\n])/g, '$1')
+  }
+
   const token = value.match(/^[^\s'"`]+/)?.[0]
   if (!token) return null
   const operand = cleanOperand(token)
