@@ -57,9 +57,10 @@ export function stageReleaseArtifacts(platform, bundleRoot, outputDirectory, opt
     }
   }
 
-  const staged = [];
+  const files = walkFiles(sourceRoot);
+  const sources = new Map();
   for (const suffix of requiredSuffixes) {
-    const matches = walkFiles(sourceRoot).filter(
+    const matches = files.filter(
       (file) => file.endsWith(suffix) && !basename(file).startsWith("rw."),
     );
     if (matches.length !== 1) {
@@ -67,10 +68,22 @@ export function stageReleaseArtifacts(platform, bundleRoot, outputDirectory, opt
         `${platform} release requires exactly one ${suffix} artifact, found ${matches.length}`,
       );
     }
+    sources.set(suffix, matches[0]);
+  }
+
+  // Renaming both macOS artifacts would otherwise hide an unrelated signature.
+  for (const [suffix, source] of sources) {
+    if (suffix.endsWith(".sig") && source !== `${sources.get(suffix.slice(0, -4))}.sig`) {
+      throw new Error(`Release signature must be next to its matching artifact: ${basename(source)}`);
+    }
+  }
+
+  const staged = [];
+  for (const [suffix, source] of sources) {
     const destinationName = (
       platform === "macos" && suffix.startsWith(".app.tar.gz")
         ? `DSH Desk_${version}_${macArchitecture}${suffix}`
-        : basename(matches[0])
+        : basename(source)
     ).replaceAll(" ", ".");
     const destination = join(destinationRoot, destinationName);
     if (existsSync(destination)) {
@@ -78,10 +91,10 @@ export function stageReleaseArtifacts(platform, bundleRoot, outputDirectory, opt
     }
     if (suffix.endsWith(".sha256")) {
       // The checksum writer records the build filename; release assets use dotted names.
-      const sourceName = basename(matches[0], ".sha256");
+      const sourceName = basename(source, ".sha256");
       const publishedName = basename(destination, ".sha256");
       const checksum = /^([0-9a-f]{64})  ([^\r\n]+)\r?\n?$/i.exec(
-        readFileSync(matches[0], "utf8"),
+        readFileSync(source, "utf8"),
       );
       if (
         !checksum ||
@@ -92,7 +105,7 @@ export function stageReleaseArtifacts(platform, bundleRoot, outputDirectory, opt
       }
       writeFileSync(destination, `${checksum[1]}  ${publishedName}\n`);
     } else {
-      copyFileSync(matches[0], destination);
+      copyFileSync(source, destination);
     }
     staged.push(destination);
   }
