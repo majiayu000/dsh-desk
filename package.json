@@ -30,7 +30,7 @@
     "test:desktop-menu": "node scripts/test-desktop-menu-contract.mjs",
     "test:desktop-relaunch": "node scripts/test-desktop-relaunch-contract.mjs",
     "test:launcher-status": "node --experimental-strip-types --test tests/launcher-status.test.mjs",
-    "test:pnpm-toolchain": "node scripts/test-pnpm-toolchain.mjs",
+    "test:pnpm-toolchain": "node scripts/test-pnpm-toolchain.mjs && node --test tests/prepare-runtime.test.mjs",
     "test:harness-contract": "node scripts/test-harness-contract.mjs",
     "test:onboarding-contract": "node --test tests/onboarding-copy.test.mjs && node scripts/test-onboarding-contract.mjs",
     "test:packaged-runtime": "node scripts/test-harness-contract.mjs --runtime-root resources/runtime",
