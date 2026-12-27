@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import assert from "node:assert/strict";
+import { mock } from "node:test";
 import {
   findJob,
   formatTimestamp,
@@ -294,6 +295,42 @@ for (const lang of ["en", "zh-CN"]) {
     lang === "en" ? "Open npm candidate evidence" : "打开 npm 候选版本验证记录");
   assert.match(candidateFailure.overall.querySelector("[data-overall-message]").textContent,
     lang === "en" ? /npm candidate failed/ : /npm 候选版本未通过/);
+}
+
+// Hold a real fetch phase open, including the response body for the main manifest.
+// Advance a synthetic clock so the suite never has to wait eight real seconds.
+for (const [lang, stalled, afterHeaders] of [
+  ["en", "/main/package.json", true],
+  ["zh-CN", "/actions/runs/101/jobs", false],
+  ["en", "compatibility.yml/runs", false],
+]) {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    const waiting = Promise.withResolvers();
+    const rendering = renderScenario(`stalled-${lang}-${stalled}`, lang, (url, { signal }) => {
+      if (url.includes(stalled)) {
+        const stall = () => new Promise((_, reject) => {
+          signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
+          waiting.resolve(signal);
+        });
+        return afterHeaders ? { ok: true, json: stall } : stall();
+      }
+      if (url.includes("ci.yml/runs")) return jsonResponse({ workflow_runs: [{ ...ciRun, ...failed }] });
+      return successfulFetch(url);
+    });
+    const signal = await waiting.promise;
+    assert.ok(signal, `stalled request has no deadline: ${stalled}`);
+    mock.timers.tick(8000);
+    assert.equal(signal.aborted, true, stalled);
+    const result = await rendering;
+    assert.equal(result.overall.dataset.state, "blocked");
+    assert.equal(result.ci.dataset.state, "blocked");
+    assert.equal(result.overall.querySelector("a").href, ciRun.html_url);
+    if (afterHeaders) assert.equal(result.desktopVersions[0].textContent, "catalog-desktop");
+    else assert.equal(result.platforms.windows.dataset.state, "unknown");
+  } finally {
+    mock.timers.reset();
+  }
 }
 
 const failedCi = await renderScenario("failed-ci", "en", (url) => {

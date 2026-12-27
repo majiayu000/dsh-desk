@@ -58,13 +58,20 @@ const copy = isChinese
 
 const stateCopy = copy.states;
 
-async function fetchJson(url, signal) {
-  const response = await fetch(url, {
-    signal,
-    headers: { Accept: "application/vnd.github+json" },
-  });
-  if (!response.ok) throw new Error(`GitHub returned ${response.status}`);
-  return response.json();
+async function fetchJson(url) {
+  const controller = new AbortController();
+  const deadline = setTimeout(() => controller.abort(), 8000);
+  try {
+    const response = await fetch(url, {
+      signal: controller.signal,
+      headers: { Accept: "application/vnd.github+json" },
+    });
+    if (!response.ok) throw new Error(`GitHub returned ${response.status}`);
+    // Keep the deadline active if the server sends headers but stalls in the body.
+    return await response.json();
+  } finally {
+    clearTimeout(deadline);
+  }
 }
 
 async function latestRun(workflow) {
@@ -82,7 +89,7 @@ async function compatibilityPin(run) {
   if (run?.status !== "completed" || !["success", "failure"].includes(run.conclusion)) return null;
   if (typeof run.head_sha !== "string" || !/^[0-9a-f]{40}$/i.test(run.head_sha)) return null;
   const url = `${rawRepository}/${run.head_sha}/package.json`;
-  const manifest = await fetchJson(url, globalThis.AbortSignal?.timeout?.(8000)).catch(() => null);
+  const manifest = await fetchJson(url).catch(() => null);
   return exactPin(manifest);
 }
 
@@ -197,9 +204,7 @@ async function loadRadar() {
     : copy.notYetReported;
 
   if (packageData?.version == null || packageData?.dependencies?.["@deepseek-ai/dsh"] == null) {
-    const catalogData = await fetchJson(
-      `${rawRoot}/src/plugin-catalog.json`, globalThis.AbortSignal?.timeout?.(8000),
-    ).catch(() => null);
+    const catalogData = await fetchJson(`${rawRoot}/src/plugin-catalog.json`).catch(() => null);
     if (catalogData) renderVersion(packageData, catalogData);
   }
 }
