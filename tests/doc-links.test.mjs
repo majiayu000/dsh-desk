@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -90,4 +90,28 @@ test("resolves repository-root links from nested documents", (t) => {
   const invalid = check();
   assert.equal(invalid.status, 1, invalid.stdout);
   assert.ok(invalid.stderr.includes("missing local link target /nested-only.md"), invalid.stderr);
+});
+
+test("checks the working tree after an unstaged Markdown rename", (t) => {
+  const { root, git, check } = createFixture(t);
+  const readme = join(root, "README.md");
+  const old = join(root, "guide.md");
+  writeFileSync(readme, "[Guide](guide.md)\n");
+  writeFileSync(old, "# Guide\n");
+  git("add", "--", "README.md", "guide.md");
+  renameSync(old, join(root, "new-guide.md"));
+
+  const broken = check();
+  assert.equal(broken.status, 1);
+  assert.ok(broken.stderr.includes("README.md: missing local link target guide.md"), broken.stderr);
+
+  writeFileSync(readme, "[Guide](new-guide.md)\n");
+  const valid = check();
+  assert.equal(valid.status, 0, valid.stderr);
+  assert.equal(JSON.parse(valid.stdout).signals[0].signal.markdown_files, 2);
+
+  writeFileSync(join(root, "new-guide.md"), "[Missing](missing.md)\n");
+  const moved = check();
+  assert.equal(moved.status, 1);
+  assert.ok(moved.stderr.includes("new-guide.md: missing local link target missing.md"), moved.stderr);
 });
