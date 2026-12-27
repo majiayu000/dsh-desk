@@ -53,3 +53,20 @@ test("checks the path before a query or fragment, keeping encoded filename chara
   assert.equal(invalid.status, 1);
   assert.ok(invalid.stderr.includes("README.md: missing local link target missing.md?plain=1#L1"), invalid.stderr);
 });
+
+test("checks angle-bracket link destinations with spaces and parentheses", (t) => {
+  const { root, check } = createFixture(t);
+  writeFileSync(join(root, "Guide (draft).md"), "# Draft\n");
+  writeFileSync(join(root, "README.md"), [
+    '[Draft](<Guide (draft).md?plain=1#intro> "Work in progress")',
+    "[Remote](<https://example.test/docs(v2)>)",
+  ].join("\n"));
+
+  const valid = check();
+  assert.equal(valid.status, 0, valid.stderr);
+
+  writeFileSync(join(root, "README.md"), "[Draft](<Missing guide (draft).md>)\n");
+  const invalid = check();
+  assert.equal(invalid.status, 1, invalid.stdout);
+  assert.ok(invalid.stderr.includes("README.md: missing local link target Missing guide (draft).md"), invalid.stderr);
+});
