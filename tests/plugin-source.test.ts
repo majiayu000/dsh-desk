@@ -73,3 +73,33 @@ test('copied commands preserve unquoted local path operands', () => {
   }
   assert.equal(clipboardPluginSource('Try dsh plugin add @scope/plugin.'), '@scope/plugin')
 })
+
+test('pasted add commands decode escaped spaces in unquoted POSIX local paths', () => {
+  const paths = [
+    [String.raw`file:/Users/Alice\ Smith/Local\ Plugin`, 'file:/Users/Alice Smith/Local Plugin'],
+    [String.raw`./plugins/My\ Plugin`, './plugins/My Plugin'],
+    [String.raw`../Demo\ Plugin.tgz`, '../Demo Plugin.tgz'],
+    ['/tmp/Tab\\\tName', '/tmp/Tab\tName'],
+  ]
+  for (const [token, operand] of paths) {
+    const command = 'dsh plugin --profile web add ' + token + ' next'
+    assert.deepEqual(parsePluginInstallInput(command), { operand, fromCommand: true })
+    assert.equal(clipboardPluginSource(command), operand)
+    assert.deepEqual(parsePluginInstallInput(token), { operand: token, fromCommand: false })
+  }
+})
+
+test('shell path decoding respects literal backslashes, word boundaries and other path styles', () => {
+  assert.equal(
+    clipboardPluginSource(String.raw`dsh plugin add ./My\ Plugin/part\\name\(v2\) next`),
+    String.raw`./My Plugin/part\name(v2)`,
+  )
+  for (const operand of [
+    String.raw`C:\Plugins\Demo`, String.raw`\\fileserver\share\Demo`,
+    String.raw`file:C:\Plugins\Demo`, String.raw`.\plugins\Demo`,
+    String.raw`./mixed\separators`,
+  ]) {
+    assert.equal(clipboardPluginSource(`dsh plugin add ${operand} next`), operand)
+  }
+  assert.equal(clipboardPluginSource('dsh plugin add "./My Plugin" next'), './My Plugin')
+})
