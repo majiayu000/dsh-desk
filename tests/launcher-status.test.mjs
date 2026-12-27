@@ -20,28 +20,36 @@ const hooks = registerHooks({
 test.after(() => hooks.deregister())
 
 let page = 0
-async function openLauncher(t) {
+async function openLauncher(t, { listenFailures = 0 } = {}) {
   const nodes = new Map()
-  const requested = Promise.withResolvers()
+  const calls = []
   const response = Promise.withResolvers()
   const body = { dataset: {} }
   let publish
   globalThis.document = {
     body,
     querySelector(selector) {
-      if (!nodes.has(selector)) nodes.set(selector, { dataset: {}, addEventListener() {} })
+      if (!nodes.has(selector)) nodes.set(selector, {
+        dataset: {}, addEventListener(name, handler) { this[name] = handler },
+      })
       return nodes.get(selector)
     },
   }
   globalThis.launcherFixture = {
     async listen(name, handler) {
       assert.equal(name, 'runtime-status')
+      calls.push('listen')
+      if (listenFailures > 0) {
+        listenFailures--
+        throw new Error('cannot subscribe')
+      }
       publish = (payload) => handler({ payload })
       return () => {}
     },
     invoke(name) {
+      calls.push(name)
+      if (name === 'restart_runtime') return Promise.resolve()
       assert.equal(name, 'get_runtime_status')
-      requested.resolve()
       return response.promise
     },
   }
@@ -50,8 +58,8 @@ async function openLauncher(t) {
     delete globalThis.launcherFixture
   })
   await import('../src/main.ts?launcher=' + ++page)
-  await requested.promise
-  return { body, nodes, publish, response }
+  await nextTurn()
+  return { body, nodes, publish: (payload) => publish(payload), response, calls }
 }
 
 const starting = { phase: 'starting', message: 'Starting fixture', errorCode: null, url: null }
@@ -88,4 +96,32 @@ test('without a live event the launcher renders the initial snapshot or read err
         reject ? 'desktop-ipc-failed: cannot read' : 'Starting fixture')
     })
   }
+})
+
+test('a failed status subscription offers reconnection before any runtime restart', async (t) => {
+  const { body, nodes, publish, response, calls } = await openLauncher(t, { listenFailures: 2 })
+  const retry = nodes.get('#retry')
+  assert.equal(body.dataset.phase, 'failed')
+  assert.equal(nodes.get('#actions').hidden, false)
+  assert.equal(nodes.get('#progress').hidden, true)
+  assert.match(nodes.get('#status-detail').textContent, /cannot subscribe/)
+  assert.equal(retry.textContent, '重新连接')
+  assert.deepEqual(calls, ['listen'])
+
+  await retry.click()
+  assert.equal(retry.disabled, false)
+  assert.equal(retry.textContent, '重新连接')
+  assert.deepEqual(calls, ['listen', 'listen'])
+
+  response.resolve(starting)
+  await retry.click()
+  assert.equal(body.dataset.phase, 'starting')
+  assert.equal(nodes.get('#actions').hidden, true)
+  assert.deepEqual(calls, ['listen', 'listen', 'listen', 'get_runtime_status'])
+
+  publish(failed)
+  assert.equal(body.dataset.phase, 'failed')
+  assert.equal(retry.textContent, '重新启动')
+  await retry.click()
+  assert.equal(calls.at(-1), 'restart_runtime')
 })
