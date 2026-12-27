@@ -115,3 +115,27 @@ test("checks the working tree after an unstaged Markdown rename", (t) => {
   assert.equal(moved.status, 1);
   assert.ok(moved.stderr.includes("new-guide.md: missing local link target missing.md"), moved.stderr);
 });
+
+test("recognizes web, email, and telephone links without skipping nearby local paths", (t) => {
+  const { root, check } = createFixture(t);
+  const page = join(root, "README.md");
+  writeFileSync(page, [
+    "[Docs](HTTPS://example.test/guide)",
+    "[Email](MailTo:help@example.test)",
+    "[Call](tel:+12025550123)",
+    "[Local](./guide.md?ref=urn:test)",
+  ].join("\n"));
+  writeFileSync(join(root, "guide.md"), "# Guide\n");
+
+  const valid = check();
+  assert.equal(valid.status, 0, valid.stderr);
+
+  // A colon in the query, or after a path separator, does not introduce a URI scheme.
+  writeFileSync(page, "[Local](./missing.md?ref=urn:test)\n[Nested](notes/chapter:one.md)\n");
+  const invalid = check();
+  assert.equal(invalid.status, 1);
+  assert.deepEqual(invalid.stderr.trim().split(/\r?\n/), [
+    "README.md: missing local link target ./missing.md?ref=urn:test",
+    "README.md: missing local link target notes/chapter:one.md",
+  ]);
+});
