@@ -149,3 +149,28 @@ test(`offline CLI rejects stale docs and repairs them idempotently (${lineEnding
   }
 });
 }
+
+test("a malformed final document aborts --write before modifying either README", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "dsh-release-preflight-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  for (const file of ["scripts/release-evidence.mjs", "scripts/lib/release-evidence.mjs"]) {
+    mkdirSync(dirname(join(root, file)), { recursive: true });
+    copyFileSync(new URL(`../${file}`, import.meta.url), join(root, file));
+  }
+  mkdirSync(join(root, "docs"));
+  writeFileSync(join(root, "docs/release-evidence.json"), JSON.stringify(fixture()));
+  writeFileSync(join(root, "package.json"), JSON.stringify({ version: "1.2.3", dependencies: { "@deepseek-ai/dsh": "1.2.0" } }));
+  const stale = ["release-evidence", "build-versions"].map((name) =>
+    `<!-- ${name}:start -->\nstale\n<!-- ${name}:end -->`).join("\n") + "\n";
+  const documents = ["README.en.md", "README.md", "docs/compatibility.md"];
+  const before = [stale, stale, stale.replace("<!-- build-versions:end -->", "")];
+  documents.forEach((file, i) => writeFileSync(join(root, file), before[i]));
+  const run = (...args) => spawnSync(process.execPath, [join(root, "scripts/release-evidence.mjs"), ...args], { encoding: "utf8" });
+  const invalid = run("--write");
+  assert.equal(invalid.status, 1);
+  assert.match(invalid.stderr, /Expected one <!-- build-versions:end -->/);
+  assert.deepEqual(documents.map((file) => readFileSync(join(root, file), "utf8")), before);
+  writeFileSync(join(root, documents[2]), stale);
+  assert.equal(run("--write").status, 0);
+  assert.equal(run().status, 0);
+});
