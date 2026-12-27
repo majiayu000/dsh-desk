@@ -3,16 +3,18 @@ import { dirname, posix, resolve } from "node:path";
 import { execFileSync } from "node:child_process";
 
 const projectRoot = resolve(import.meta.dirname, "..");
-const markdownFiles = execFileSync(
-  "git",
-  ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.md"],
-  {
+function listMarkdown(...flags) {
+  return execFileSync("git", ["ls-files", "-z", ...flags, "--", "*.md"], {
     cwd: projectRoot,
     encoding: "utf8",
-  },
-)
-  .split("\0")
-  .filter(Boolean);
+  }).split("\0").filter(Boolean);
+}
+
+// The index still lists old paths after an unstaged deletion or rename.
+// Exclude only paths Git reports deleted; a read failure on a remaining file is an error.
+const deleted = new Set(listMarkdown("--deleted"));
+const markdownFiles = listMarkdown("--cached", "--others", "--exclude-standard")
+  .filter((path) => !deleted.has(path));
 
 const failures = [];
 // Angle-bracket destinations may contain spaces and literal parentheses.
