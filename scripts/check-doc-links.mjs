@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { dirname, posix, resolve } from "node:path";
 import { execFileSync } from "node:child_process";
 
 const projectRoot = resolve(import.meta.dirname, "..");
@@ -26,6 +26,7 @@ for (const relativeFile of markdownFiles) {
     const destination = match[1] ?? match[2];
     if (
       destination.startsWith("#") ||
+      destination.startsWith("//") ||
       destination.startsWith("http://") ||
       destination.startsWith("https://") ||
       destination.startsWith("mailto:")
@@ -36,7 +37,10 @@ for (const relativeFile of markdownFiles) {
     const pathOnly = decodeURIComponent(destination.split(/[?#]/, 1)[0]);
     if (!pathOnly) continue;
 
-    const resolved = resolve(dirname(absoluteFile), pathOnly);
+    // GitHub resolves a leading slash against the repository, not the host filesystem.
+    const resolved = pathOnly.startsWith("/")
+      ? resolve(projectRoot, `.${posix.normalize(pathOnly)}`)
+      : resolve(dirname(absoluteFile), pathOnly);
     if (!existsSync(resolved)) {
       failures.push(`${relativeFile}: missing local link target ${destination}`);
     }
