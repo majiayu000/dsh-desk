@@ -85,4 +85,6 @@ Linux CI、正式 Release 与 unsigned preview 在上传前运行 `scripts/test-
 3. 核对同一提交的 Release workflow 和 jobs，更新 `workflow` 的运行 ID、提交、状态、结论，以及 macOS 验证和 updater validate 的实际步骤结果。缺失、跳过或失败都不能填成成功。`windows_signing_notice` 只复制该 Release Notes 的 Windows 签名说明；没有明确说明时留空，表中显示未知，不能从 `.sig` 推断 Authenticode。
 4. 更新 `observedAt`，运行 `pnpm docs:release-evidence`，复核生成差异，再运行 `pnpm test:release-evidence`。已发布过的旧 run/tag 保留在历史证据中，不做全文替换。
 
+三份文档的区块标记会在写入前全部检查。如果标记缺失、重复或顺序错误，修复标记后再运行；这类错误不会改写其他文档。此保证不涵盖写入期间的磁盘故障。
+
 这些命令只读取仓库文件，离线且可重复；CI 不依赖 GitHub API 可用性或令牌。缺少安装包资产时不会生成该包的下载链接；缺少签名步骤证据时显示未知。该快照无法自动发现下一次发布，也无法检测观察后删除的资产，维护者必须在发布完成后刷新；网络或 API 失败不构成刷新成功。保存的 CI 结果不是本次独立下载、验签或实机测试。
