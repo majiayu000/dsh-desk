@@ -1,4 +1,5 @@
 import {
+  constants,
   copyFileSync,
   existsSync,
   mkdirSync,
@@ -47,7 +48,6 @@ export function stageReleaseArtifacts(platform, bundleRoot, outputDirectory, opt
   if (!existsSync(sourceRoot)) {
     throw new Error(`Release bundle root does not exist: ${sourceRoot}`);
   }
-  mkdirSync(destinationRoot, { recursive: true });
 
   const macArchitecture = options.macArchitecture;
   const version = options.version;
@@ -78,7 +78,8 @@ export function stageReleaseArtifacts(platform, bundleRoot, outputDirectory, opt
     }
   }
 
-  const staged = [];
+  // Validate the whole batch before a later error can strand earlier files.
+  const plan = new Map();
   for (const [suffix, source] of sources) {
     const destinationName = (
       platform === "macos" && suffix.startsWith(".app.tar.gz")
@@ -89,6 +90,7 @@ export function stageReleaseArtifacts(platform, bundleRoot, outputDirectory, opt
     if (existsSync(destination)) {
       throw new Error(`Refusing to overwrite staged release artifact: ${destination}`);
     }
+    let checksumText = null;
     if (suffix.endsWith(".sha256")) {
       // The checksum writer records the build filename; release assets use dotted names.
       const sourceName = basename(source, ".sha256");
@@ -99,17 +101,21 @@ export function stageReleaseArtifacts(platform, bundleRoot, outputDirectory, opt
       if (
         !checksum ||
         checksum[2] !== sourceName ||
-        !staged.includes(join(destinationRoot, publishedName))
+        !plan.has(join(destinationRoot, publishedName))
       ) {
         throw new Error(`Checksum must name its staged installer: ${sourceName}`);
       }
-      writeFileSync(destination, `${checksum[1]}  ${publishedName}\n`);
-    } else {
-      copyFileSync(source, destination);
+      checksumText = `${checksum[1]}  ${publishedName}\n`;
     }
-    staged.push(destination);
+    plan.set(destination, { source, checksumText });
   }
-  return staged;
+
+  mkdirSync(destinationRoot, { recursive: true });
+  for (const [destination, { source, checksumText }] of plan) {
+    if (checksumText === null) copyFileSync(source, destination, constants.COPYFILE_EXCL);
+    else writeFileSync(destination, checksumText, { flag: "wx" });
+  }
+  return [...plan.keys()];
 }
 
 export function assembleUpdateManifest({

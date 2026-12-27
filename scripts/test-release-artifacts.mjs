@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import {
@@ -69,6 +70,38 @@ try {
   if (isReleaseInstaller(bundleRoot, join(bundleRoot, "appimage", "runtime", "helper.exe"))) {
     throw new Error("Nested runtime executable was mistaken for a release installer");
   }
+  // A deterministic validation error must leave the output reusable after correction.
+  const stageCli = (target) => spawnSync(process.execPath, [
+    resolve(import.meta.dirname, "release-artifacts.mjs"), "stage", "linux", bundleRoot, target,
+  ], { encoding: "utf8" });
+  const retryRoot = join(directory, "retry-stage");
+  mkdirSync(retryRoot);
+  const sentinel = join(retryRoot, "existing.txt");
+  writeFileSync(sentinel, "keep");
+  const checksumDir = join(bundleRoot, "nested");
+  const checksumName = "DSH.Desk.deb.sha256";
+  writeFileSync(join(checksumDir, checksumName), "stale checksum\n");
+  let attempt = stageCli(retryRoot);
+  assert.notEqual(attempt.status, 0);
+  assert.match(attempt.stderr, /Checksum must name its staged installer/);
+  assert.deepEqual(readdirSync(retryRoot), ["existing.txt"], "invalid late checksum left a partial release");
+
+  writeBundleFile(checksumDir, checksumName);
+  const collision = join(retryRoot, "DSH.Desk.deb.sig");
+  writeFileSync(collision, "keep signature");
+  attempt = stageCli(retryRoot);
+  assert.notEqual(attempt.status, 0);
+  assert.match(attempt.stderr, /Refusing to overwrite/);
+  assert.deepEqual(readdirSync(retryRoot).sort(), ["DSH.Desk.deb.sig", "existing.txt"]);
+  assert.equal(readFileSync(collision, "utf8"), "keep signature");
+
+  rmSync(collision);
+  attempt = stageCli(retryRoot);
+  assert.equal(attempt.status, 0, attempt.stderr);
+  assert.match(attempt.stdout, /Staged 6 linux release artifacts/);
+  assertStagedChecksum(retryRoot, "DSH.Desk.deb");
+  assert.equal(readFileSync(sentinel, "utf8"), "keep");
+  rmSync(retryRoot, { recursive: true, force: true });
   rmSync(bundleRoot, { recursive: true, force: true });
   rmSync(stagedRoot, { recursive: true, force: true });
 
