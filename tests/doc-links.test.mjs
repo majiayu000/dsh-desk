@@ -70,3 +70,24 @@ test("checks angle-bracket link destinations with spaces and parentheses", (t) =
   assert.equal(invalid.status, 1, invalid.stdout);
   assert.ok(invalid.stderr.includes("README.md: missing local link target Missing guide (draft).md"), invalid.stderr);
 });
+
+test("resolves repository-root links from nested documents", (t) => {
+  const { root, check } = createFixture(t);
+  mkdirSync(join(root, "docs"));
+  writeFileSync(join(root, "Top Guide.md"), "# Guide\n");
+  writeFileSync(join(root, "docs", "nested-only.md"), "# Nested\n");
+  const page = join(root, "docs", "index.md");
+  writeFileSync(page, [
+    "[Top](/Top%20Guide.md?plain=1#guide)",
+    "[Sibling](nested-only.md)",
+    "[External](//example.test/guide)",
+  ].join("\n"));
+
+  const valid = check();
+  assert.equal(valid.status, 0, valid.stderr);
+
+  writeFileSync(page, "[Missing at root](/nested-only.md)\n");
+  const invalid = check();
+  assert.equal(invalid.status, 1, invalid.stdout);
+  assert.ok(invalid.stderr.includes("missing local link target /nested-only.md"), invalid.stderr);
+});
