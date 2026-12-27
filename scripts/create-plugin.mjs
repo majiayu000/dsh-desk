@@ -6,7 +6,12 @@ const [targetValue, packageName] = process.argv.slice(2);
 if (!targetValue || !packageName) {
   throw new Error("Usage: pnpm create:plugin <target-directory> <package-name>");
 }
-if (!/^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/.test(packageName)) {
+// npm's length limit includes the scope; its reserved names are unscoped.
+if (
+  packageName.length > 214 ||
+  ["node_modules", "favicon.ico"].includes(packageName) ||
+  !/^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/.test(packageName)
+) {
   throw new Error(`Invalid npm package name: ${packageName}`);
 }
 
