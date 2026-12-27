@@ -9,6 +9,7 @@ import {
   readdirSync,
   readlinkSync,
   realpathSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -104,6 +105,7 @@ function runPnpm(args, options) {
   return spawnSync(jsCli ? process.execPath : pnpmCli, jsCli ? [pnpmCli, ...args] : args, options);
 }
 
+let preparedRoot;
 try {
   const deploy = runPnpm(
     [
@@ -129,11 +131,11 @@ try {
     throw new Error(`Harness entry missing after deploy: ${harnessEntry}`);
   }
 
-  mkdirSync(runtimeRoot, { recursive: true });
-  for (const name of ["node_modules", "node", "tools", "runtime-manifest.json"]) {
-    rmSync(join(runtimeRoot, name), { recursive: true, force: true });
-  }
-  const bundledModules = join(runtimeRoot, "node_modules");
+  // Build and validate the complete candidate beside the output, on the same
+  // filesystem. A failed preparation must not erase the last usable bundle.
+  mkdirSync(dirname(runtimeRoot), { recursive: true });
+  preparedRoot = mkdtempSync(join(dirname(runtimeRoot), ".runtime-prepare-"));
+  const bundledModules = join(preparedRoot, "node_modules");
   cpSync(deployedModules, bundledModules, {
     recursive: true,
   });
@@ -141,17 +143,17 @@ try {
   const prunedNativeVariants = pruneIncompatibleNativeVariants(bundledModules);
 
   const bundledNode = process.platform === "win32"
-    ? join(runtimeRoot, "node", "node.exe")
-    : join(runtimeRoot, "node", "bin", "node");
+    ? join(preparedRoot, "node", "node.exe")
+    : join(preparedRoot, "node", "bin", "node");
   mkdirSync(dirname(bundledNode), { recursive: true });
   cpSync(process.execPath, bundledNode);
 
   const nodeLicense = resolve(nodeBinDir, "..", "LICENSE");
   if (existsSync(nodeLicense)) {
-    cpSync(nodeLicense, join(runtimeRoot, "node", "LICENSE"));
+    cpSync(nodeLicense, join(preparedRoot, "node", "LICENSE"));
   }
 
-  const toolsBin = join(runtimeRoot, "tools", "bin");
+  const toolsBin = join(preparedRoot, "tools", "bin");
   mkdirSync(toolsBin, { recursive: true });
   if (process.platform === "win32") {
     writeFileSync(
@@ -192,7 +194,7 @@ try {
   }
 
   writeFileSync(
-    join(runtimeRoot, "runtime-manifest.json"),
+    join(preparedRoot, "runtime-manifest.json"),
     `${JSON.stringify({
       schema: 1,
       platform: platformKey,
@@ -202,7 +204,17 @@ try {
     }, null, 2)}\n`,
   );
 
+  // All deterministic bundle checks passed. Only replace the generated
+  // entries, keeping .gitkeep and unrelated files. I/O failures during this
+  // promotion still fail the build and are not claimed to be atomic.
+  mkdirSync(runtimeRoot, { recursive: true });
+  for (const name of ["node_modules", "node", "tools", "runtime-manifest.json"]) {
+    const target = join(runtimeRoot, name);
+    rmSync(target, { recursive: true, force: true });
+    renameSync(join(preparedRoot, name), target);
+  }
   console.log(`Prepared ${platformKey} runtime at ${runtimeRoot}`);
 } finally {
+  if (preparedRoot) rmSync(preparedRoot, { recursive: true, force: true });
   rmSync(stagingRoot, { recursive: true, force: true });
 }
