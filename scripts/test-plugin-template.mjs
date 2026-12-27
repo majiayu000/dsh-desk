@@ -1,4 +1,5 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import assert from "node:assert/strict";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -9,12 +10,32 @@ const target = join(root, "generated-plugin");
 
 const packageName = "@dsh-desk/dsh-plugin-example";
 
-try {
+function scaffold(directory, name) {
   const result = spawnSync(
     process.execPath,
-    [resolve(projectRoot, "scripts/create-plugin.mjs"), target, packageName],
+    [resolve(projectRoot, "scripts/create-plugin.mjs"), directory, name],
     { cwd: projectRoot, encoding: "utf8" },
   );
+  if (result.error) throw result.error;
+  return result;
+}
+
+try {
+  const scopedLimit = "@scope/" + "x".repeat(207);
+  for (const name of ["node_modules", "favicon.ico", "x".repeat(215), scopedLimit + "x"]) {
+    const directory = join(root, "invalid");
+    const rejected = scaffold(directory, name);
+    assert.notEqual(rejected.status, 0, `should reject ${name}`);
+    assert.match(rejected.stderr, /Invalid npm package name/);
+    assert.equal(existsSync(directory), false, "rejected input must not leave a project behind");
+  }
+  for (const [index, name] of [scopedLimit, "@scope/favicon.ico"].entries()) {
+    const directory = join(root, `valid-${index}`);
+    const accepted = scaffold(directory, name);
+    assert.equal(accepted.status, 0, accepted.stderr);
+    assert.equal(JSON.parse(readFileSync(join(directory, "package.json"), "utf8")).name, name);
+  }
+  const result = scaffold(target, packageName);
   if (result.status !== 0) throw new Error(`${result.stdout}\n${result.stderr}`);
   const manifest = JSON.parse(readFileSync(join(target, "package.json"), "utf8"));
   if (manifest.name !== packageName) throw new Error("generated package name differs");
