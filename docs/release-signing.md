@@ -19,6 +19,8 @@ https://raw.githubusercontent.com/majiayu000/dsh-desk/update-channel-alpha/lates
 
 平台产物暂存时，每个 updater 包与其 `.sig` 必须在同一目录，签名文件名必须是包的原始文件名加 `.sig`。如果发现孤立的签名文件，暂存会在复制前失败；请清理旧构建产物、重新构建匹配的一对文件后再运行。
 
+暂存会先检查整批目标文件是否已存在，以及校验和文件能否对应到本次安装包。发现这些输入问题时不会写入本批文件；修正输入或移走冲突文件后，可在同一输出目录重试。磁盘写入中断不属于该保证，重试前请检查输出目录。
+
 发布 Release 后，独立工作流会验证所有平台资产、安装器类型和 minisign 签名，再以带旧 SHA 的 GitHub Contents API 请求更新 channel 分支。alpha/beta 使用 `update-channel-alpha`，稳定版使用 `update-channel-stable`；draft 不会进入任何客户端通道，旧版本也不能覆盖新版本。
 
 可手动运行 `Update-capable unsigned preview` 工作流验证完整更新链路。它生成三平台未做系统身份签名的安装包，但 updater 包仍使用同一套 minisign 私钥签名；版本化资产发布到 `preview-v<version>`，通过校验的 `latest.json` 才会替换 `preview-channel`。该通道与正式 `releases/latest` 完全隔离。首次运行只建立当前版本基线；将三个版本文件同步递增后再次运行，旧预览版才能实际收到升级。
