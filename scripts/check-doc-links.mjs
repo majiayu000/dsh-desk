@@ -15,14 +15,15 @@ const markdownFiles = execFileSync(
   .filter(Boolean);
 
 const failures = [];
-const linkPattern = /(?<!!)\[[^\]]*\]\(([^)\s]+)(?:\s+["'][^"']*["'])?\)/g;
+// Angle-bracket destinations may contain spaces and literal parentheses.
+const linkPattern = /(?<!!)\[[^\]]*\]\((?:<([^<>\r\n]*)>|([^)\s]+))(?:\s+["'][^"']*["'])?\)/g;
 
 for (const relativeFile of markdownFiles) {
   const absoluteFile = resolve(projectRoot, relativeFile);
   const source = readFileSync(absoluteFile, "utf8");
 
   for (const match of source.matchAll(linkPattern)) {
-    const destination = match[1];
+    const destination = match[1] ?? match[2];
     if (
       destination.startsWith("#") ||
       destination.startsWith("http://") ||
