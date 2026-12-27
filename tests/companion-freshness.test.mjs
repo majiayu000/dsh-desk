@@ -19,13 +19,23 @@ function success(result) {
 }
 
 let pageNumber = 0
-async function openPage(t, initial, fetch, { navigator = {}, afterImport } = {}) {
+async function openPage(t, initial, fetch, {
+  navigator = {}, afterImport, additionalPolls = 0, failWrites = 0,
+  beforeWriteCommit, beforeDeleteCommit, afterFirstPoll,
+} = {}) {
   let saved = structuredClone(initial)
   const nodes = new Map()
   const element = () => ({
-    dataset: {}, textContent: '', addEventListener() {}, append() {}, replaceChildren() {},
+    dataset: {}, textContent: '', listeners: new Map(), append() {}, replaceChildren() {},
+    addEventListener(name, handler) { this.listeners.set(name, handler) },
   })
-  const scheduled = Promise.withResolvers()
+  let scheduled = Promise.withResolvers()
+  let nextPoll
+  let writes = 0
+  let openDatabases = 0
+  let deletes = 0
+  let scheduledPolls = 0
+  let replaced = false
   for (const [key, value] of Object.entries({
     document: {
       querySelector(selector) {
@@ -35,24 +45,53 @@ async function openPage(t, initial, fetch, { navigator = {}, afterImport } = {})
       createElement: element,
     },
     navigator,
-    location: { hash: '' },
-    window: { addEventListener() {}, setTimeout() { scheduled.resolve(); return 1 } },
+    location: { hash: '', replace() { replaced = true } },
+    window: {
+      addEventListener() {}, clearTimeout() {},
+      setTimeout(callback) { scheduledPolls++; nextPoll = callback; scheduled.resolve(); return 1 },
+    },
     indexedDB: {
-      open: () => success({
-        close() {},
-        transaction() {
-          const tx = {
-            objectStore: () => ({
-              get: () => success(structuredClone(saved)),
-              put(value) {
-                saved = structuredClone(value)
-                queueMicrotask(() => tx.oncomplete())
-              },
-            }),
-          }
-          return tx
-        },
-      }),
+      open() {
+        openDatabases++
+        return success({
+          close() { openDatabases-- },
+          transaction() {
+            const tx = {
+              objectStore: () => ({
+                get: () => success(structuredClone(saved)),
+                put(value) {
+                  const pending = structuredClone(value)
+                  const attempt = ++writes
+                  queueMicrotask(async () => {
+                    if (attempt <= failWrites) {
+                      tx.error = new Error('Temporary database write failure')
+                      tx.onerror()
+                    } else {
+                      await beforeWriteCommit?.(attempt)
+                      saved = pending
+                      tx.oncomplete()
+                    }
+                  })
+                },
+                delete() {
+                  deletes++
+                  queueMicrotask(async () => {
+                    try {
+                      await beforeDeleteCommit?.()
+                      saved = null
+                      tx.oncomplete()
+                    } catch (error) {
+                      tx.error = error
+                      tx.onerror()
+                    }
+                  })
+                },
+              }),
+            }
+            return tx
+          },
+        })
+      },
     },
     fetch,
   })) {
@@ -66,7 +105,29 @@ async function openPage(t, initial, fetch, { navigator = {}, afterImport } = {})
   await import('../src/companion/main.ts?page=' + ++pageNumber)
   await afterImport?.(nodes)
   await scheduled.promise
-  return { saved, label: nodes.get('#updated-at').textContent }
+  const initiallySaved = structuredClone(saved)
+  await afterFirstPoll?.({
+    startPoll() { nextPoll() },
+    disconnect() { return nodes.get('#disconnect-button').listeners.get('click')() },
+    get saved() { return structuredClone(saved) },
+    get writes() { return writes },
+    get deletes() { return deletes },
+    get scheduledPolls() { return scheduledPolls },
+    get replaced() { return replaced },
+    get connection() { return nodes.get('#connection-label').textContent },
+    get error() { return nodes.get('#error-banner').textContent },
+  })
+  const pollSaves = []
+  for (let index = 0; index < additionalPolls; index++) {
+    scheduled = Promise.withResolvers()
+    nextPoll()
+    await scheduled.promise
+    pollSaves.push(structuredClone(saved))
+  }
+  return {
+    saved, label: nodes.get('#updated-at').textContent,
+    initiallySaved, pollSaves, writes, openDatabases,
+  }
 }
 
 const now = Date.UTC(2026, 6, 10, 10)
@@ -144,4 +205,130 @@ test('a pending service worker registration does not delay restored tasks or pol
   assert.equal(script, '/companion-sw.js')
   assert.deepEqual(whilePending, { tasksVisible: true, label: '任务更新时间未知', polls: 1 })
   assert.equal(label, '任务更新时间未知')
+})
+
+async function completedMessage() {
+  const desktop = await createDeviceIdentity(session.desktopId)
+  const phone = await createDeviceIdentity('phone-identity-freshness')
+  const nonce = 'MDEyMzQ1Njc4OWFiY2RlZg'
+  const pairing = 'pairing-identity-freshness'
+  const sender = await deriveSessionKey(desktop.privateKey, phone.publicKey, nonce, pairing)
+  const receiver = await deriveSessionKey(phone.privateKey, desktop.publicKey, nonce, pairing)
+  const completed = { ...task, state: 'completed', stage: 'Done' }
+  const message = await encryptTaskSnapshot(sender, completed, {
+    senderDeviceId: session.desktopId, mailboxId: session.mailboxId, sequence: 1,
+  }, now)
+  return { receiver, completed, message }
+}
+
+test('a failed cache write is retried even when the relay goes offline', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now })
+  const { receiver, completed, message } = await completedMessage()
+  const prior = now - 60_000
+  const cursors = []
+  const result = await openPage(t, {
+    ...session, key: receiver, lastSnapshotAt: prior,
+  }, async (url) => {
+    cursors.push(new URL(url).searchParams.get('after'))
+    if (cursors.length === 1) return { ok: true, json: async () => ({ messages: [message] }) }
+    if (cursors.length === 2) throw Error('offline')
+    return { ok: true, json: async () => ({ messages: [] }) }
+  }, { failWrites: 1, additionalPolls: 2 })
+
+  assert.equal(result.initiallySaved.lastSequence, 0)
+  assert.deepEqual(result.initiallySaved.snapshots, [task])
+  const afterOfflineRetry = result.pollSaves[0]
+  assert.equal(afterOfflineRetry.lastSequence, 1, 'offline retry must persist the accepted cursor')
+  assert.deepEqual(afterOfflineRetry.snapshots, [completed], 'retry must persist the latest task state')
+  assert.equal(afterOfflineRetry.lastSnapshotAt, now, 'retry must preserve the original receipt time')
+  assert.deepEqual(result.saved, afterOfflineRetry, 'the empty poll must not replace the recovered cache')
+  assert.equal(result.label, labelAt(now))
+  assert.deepEqual(cursors, ['0', '1', '1'])
+  assert.equal(result.writes, 2, 'empty poll after successful retry must not write again')
+  assert.equal(result.openDatabases, 0, 'failed transactions must not leak database connections')
+})
+
+test('disconnect waits for an in-flight cache retry before clearing the session', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now })
+  const { receiver, message } = await completedMessage()
+  const retryStarted = Promise.withResolvers()
+  const allowRetry = Promise.withResolvers()
+  let polls = 0
+  await openPage(t, { ...session, key: receiver }, async () => {
+    if (++polls === 1) return { ok: true, json: async () => ({ messages: [message] }) }
+    throw Error('offline')
+  }, {
+    failWrites: 1,
+    async beforeWriteCommit(attempt) {
+      assert.equal(attempt, 2)
+      retryStarted.resolve()
+      await allowRetry.promise
+    },
+    async afterFirstPoll(page) {
+      page.startPoll()
+      await retryStarted.promise
+      const disconnect = page.disconnect()
+      await new Promise((resolve) => setImmediate(resolve))
+      assert.equal(page.deletes, 0, 'disconnect cannot delete before the outstanding put settles')
+      allowRetry.resolve()
+      await disconnect
+      assert.equal(page.saved, null, 'the pending retry must not recreate the deleted pairing')
+      assert.equal(page.deletes, 1)
+      assert.equal(page.scheduledPolls, 1, 'the completed poll must not restart after disconnect')
+      assert.equal(page.replaced, true)
+    },
+  })
+})
+
+test('a failed relay poll cannot start a dirty cache retry during disconnect', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now })
+  const { receiver, message } = await completedMessage()
+  const relayStarted = Promise.withResolvers()
+  const relayReply = Promise.withResolvers()
+  const deleteStarted = Promise.withResolvers()
+  const allowDelete = Promise.withResolvers()
+  let polls = 0
+  await openPage(t, { ...session, key: receiver }, async () => {
+    if (++polls === 1) return { ok: true, json: async () => ({ messages: [message] }) }
+    relayStarted.resolve()
+    return relayReply.promise
+  }, {
+    failWrites: 1,
+    async beforeDeleteCommit() {
+      deleteStarted.resolve()
+      await allowDelete.promise
+    },
+    async afterFirstPoll(page) {
+      page.startPoll()
+      await relayStarted.promise
+      const disconnect = page.disconnect()
+      await deleteStarted.promise
+      relayReply.reject(Error('offline'))
+      await new Promise((resolve) => setImmediate(resolve))
+      assert.equal(page.writes, 1, 'no retry may queue behind a pending delete')
+      allowDelete.resolve()
+      await disconnect
+      assert.equal(page.saved, null)
+      assert.equal(page.scheduledPolls, 1, 'disconnect cancels further polling')
+      assert.equal(page.replaced, true)
+    },
+  })
+})
+
+test('a failed clear leaves the pairing intact and permits retrying disconnect', async (t) => {
+  let attempts = 0
+  await openPage(t, session, reply([]), {
+    beforeDeleteCommit() {
+      if (++attempts === 1) throw Error('Temporary database delete failure')
+    },
+    async afterFirstPoll(page) {
+      await page.disconnect()
+      assert.deepEqual(page.saved, session)
+      assert.equal(page.replaced, false)
+      assert.equal(page.error, 'Temporary database delete failure')
+      await page.disconnect()
+      assert.equal(page.saved, null)
+      assert.equal(page.replaced, true)
+    },
+  })
 })

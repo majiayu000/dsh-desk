@@ -42,6 +42,9 @@ const tasks = new Map<string, TaskSnapshot>()
 let session: StoredSession | null = null
 let installPrompt: InstallPromptEvent | null = null
 let pollTimer: number | null = null
+let snapshotsNeedSave = false
+let snapshotWrite: Promise<void> | null = null
+let disconnecting = false
 
 function openDatabase(): Promise<IDBDatabase> {
   return new Promise<IDBDatabase>((resolve, reject) => {
@@ -63,24 +66,30 @@ async function readSession(): Promise<StoredSession | null> {
 
 async function writeSession(value: StoredSession): Promise<void> {
   const database = await openDatabase()
-  await new Promise<void>((resolve, reject) => {
-    const transaction = database.transaction('pairings', 'readwrite')
-    transaction.objectStore('pairings').put(value)
-    transaction.oncomplete = () => resolve()
-    transaction.onerror = () => reject(transaction.error)
-  })
-  database.close()
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const transaction = database.transaction('pairings', 'readwrite')
+      transaction.objectStore('pairings').put(value)
+      transaction.oncomplete = () => resolve()
+      transaction.onerror = () => reject(transaction.error)
+    })
+  } finally {
+    database.close()
+  }
 }
 
 async function clearSession(): Promise<void> {
   const database = await openDatabase()
-  await new Promise<void>((resolve, reject) => {
-    const transaction = database.transaction('pairings', 'readwrite')
-    transaction.objectStore('pairings').delete('active')
-    transaction.oncomplete = () => resolve()
-    transaction.onerror = () => reject(transaction.error)
-  })
-  database.close()
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const transaction = database.transaction('pairings', 'readwrite')
+      transaction.objectStore('pairings').delete('active')
+      transaction.oncomplete = () => resolve()
+      transaction.onerror = () => reject(transaction.error)
+    })
+  } finally {
+    database.close()
+  }
 }
 
 function setConnection(state: 'offline' | 'connecting' | 'online', label: string): void {
@@ -179,30 +188,51 @@ async function pair(offer: PairingOffer): Promise<StoredSession> {
   }
 }
 
+async function savePendingSnapshots(value: StoredSession): Promise<void> {
+  if (!snapshotsNeedSave || disconnecting) return
+  const pending = writeSession(value)
+  snapshotWrite = pending
+  try {
+    await pending
+    snapshotsNeedSave = false
+  } finally {
+    snapshotWrite = null
+  }
+}
+
 async function poll(): Promise<void> {
-  if (!session) return
+  const activeSession = session
+  if (!activeSession || disconnecting) return
+  let attemptedSave = false
   try {
     const response = await fetch(
-      `${session.relayUrl}/v1/mailboxes/${session.mailboxId}/messages?after=${session.lastSequence}`,
-      { headers: { Authorization: `Bearer ${session.readToken}` }, cache: 'no-store' },
+      `${activeSession.relayUrl}/v1/mailboxes/${activeSession.mailboxId}/messages?after=${activeSession.lastSequence}`,
+      { headers: { Authorization: `Bearer ${activeSession.readToken}` }, cache: 'no-store' },
     )
     if (!response.ok) throw new Error(`中继读取失败（${response.status}）`)
     const body = await response.json() as { messages: EncryptedEnvelope[] }
+    if (disconnecting) return
     const result = await applyEnvelopes(
       {
-        key: session.key,
-        mailboxId: session.mailboxId,
-        senderDeviceId: session.desktopId,
-        lastSequence: session.lastSequence,
+        key: activeSession.key,
+        mailboxId: activeSession.mailboxId,
+        senderDeviceId: activeSession.desktopId,
+        lastSequence: activeSession.lastSequence,
       },
       tasks,
       body.messages,
     )
-    if (result.accepted > 0) session.lastSnapshotAt = Date.now()
-    session.lastSequence = result.lastSequence
+    if (disconnecting) return
+    if (result.accepted > 0) activeSession.lastSnapshotAt = Date.now()
+    activeSession.lastSequence = result.lastSequence
     if (body.messages.length > 0) {
-      session.snapshots = [...tasks.values()]
-      await writeSession(session)
+      activeSession.snapshots = [...tasks.values()]
+      snapshotsNeedSave = true
+    }
+    if (snapshotsNeedSave) {
+      attemptedSave = true
+      await savePendingSnapshots(activeSession)
+      if (disconnecting) return
     }
     clearError()
     setConnection('online', '端到端加密已连接')
@@ -211,9 +241,18 @@ async function poll(): Promise<void> {
     }
     renderTasks()
   } catch (error) {
-    showError(error)
+    if (!disconnecting) showError(error)
   } finally {
-    pollTimer = window.setTimeout(() => void poll(), 5_000)
+    // Retry a previously failed cache commit even if this poll could not
+    // reach the relay. Do not immediately retry a write that just failed.
+    if (!attemptedSave && !disconnecting && snapshotsNeedSave) {
+      try {
+        await savePendingSnapshots(activeSession)
+      } catch (error) {
+        if (!disconnecting) showError(error)
+      }
+    }
+    if (!disconnecting) pollTimer = window.setTimeout(() => void poll(), 5_000)
   }
 }
 
@@ -227,8 +266,19 @@ function showConnected(): void {
 }
 
 disconnectButton.addEventListener('click', async () => {
+  if (disconnecting) return
+  disconnecting = true
   if (pollTimer !== null) window.clearTimeout(pollTimer)
-  await clearSession()
+  // No new task-cache writes may begin while disconnect is clearing the
+  // stored pairing. A write already in flight must settle before deleting it.
+  if (snapshotWrite) await snapshotWrite.catch(() => {})
+  try {
+    await clearSession()
+  } catch (error) {
+    disconnecting = false
+    showError(error)
+    return
+  }
   session = null
   tasks.clear()
   location.replace('/companion.html')
