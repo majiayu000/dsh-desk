@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import {
@@ -90,6 +90,24 @@ try {
     throw new Error("macOS updater artifacts were not architecture-qualified before publishing");
   }
   assertStagedChecksum(stagedMacRoot, "DSH.Desk.dmg");
+  // An old signature by itself is not the sidecar for the selected archive.
+  const bundleDir = join(macBundleRoot, "nested");
+  const sidecar = join(bundleDir, "DSH Desk.app.tar.gz.sig");
+  const otherDir = join(macBundleRoot, "previous-build");
+  mkdirSync(otherDir);
+  for (const misplaced of [
+    join(bundleDir, "Older Desk.app.tar.gz.sig"),
+    join(otherDir, "DSH Desk.app.tar.gz.sig"),
+  ]) {
+    renameSync(sidecar, misplaced);
+    const output = join(directory, "orphan-signature");
+    assert.throws(
+      () => stageReleaseArtifacts("macos", macBundleRoot, output, { macArchitecture: "aarch64", version }),
+      /signature must be next to its matching artifact/,
+    );
+    assert.equal(existsSync(join(output, "DSH.Desk.dmg")), false);
+    renameSync(misplaced, sidecar);
+  }
   const originalChecksum = join(macBundleRoot, "nested", "DSH Desk.dmg.sha256");
   assert.equal(readFileSync(originalChecksum, "utf8"), `${fixtureDigest}  DSH Desk.dmg\n`);
   assert.equal(
