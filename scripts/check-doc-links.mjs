@@ -29,9 +29,7 @@ for (const relativeFile of markdownFiles) {
     if (
       destination.startsWith("#") ||
       destination.startsWith("//") ||
-      destination.startsWith("http://") ||
-      destination.startsWith("https://") ||
-      destination.startsWith("mailto:")
+      /^(?:https?:\/\/|mailto:|tel:)/i.test(destination)
     ) {
       continue;
     }
