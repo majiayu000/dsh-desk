@@ -20,7 +20,7 @@ function success(result) {
 
 let pageNumber = 0
 async function openPage(t, initial, fetch, {
-  navigator = {}, afterImport, additionalPolls = 0, failWrites = 0,
+  navigator = {}, afterImport, additionalPolls = 0, failWrites = 0, failureEvent = 'onerror',
   beforeWriteCommit, beforeDeleteCommit, afterFirstPoll,
 } = {}) {
   let saved = structuredClone(initial)
@@ -65,7 +65,7 @@ async function openPage(t, initial, fetch, {
                   queueMicrotask(async () => {
                     if (attempt <= failWrites) {
                       tx.error = new Error('Temporary database write failure')
-                      tx.onerror()
+                      tx[failureEvent]?.()
                     } else {
                       await beforeWriteCommit?.(attempt)
                       saved = pending
@@ -82,7 +82,7 @@ async function openPage(t, initial, fetch, {
                       tx.oncomplete()
                     } catch (error) {
                       tx.error = error
-                      tx.onerror()
+                      tx[failureEvent]?.()
                     }
                   })
                 },
@@ -246,6 +246,30 @@ test('a failed cache write is retried even when the relay goes offline', async (
   assert.deepEqual(cursors, ['0', '1', '1'])
   assert.equal(result.writes, 2, 'empty poll after successful retry must not write again')
   assert.equal(result.openDatabases, 0, 'failed transactions must not leak database connections')
+})
+
+test('commit aborts without request errors release both polling and disconnect', { timeout: 5_000 }, async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now })
+  const { receiver, message } = await completedMessage()
+  let attempts = 0
+  const result = await openPage(t, { ...session, key: receiver }, reply([message]), {
+    failWrites: 1,
+    failureEvent: 'onabort',
+    beforeDeleteCommit() {
+      if (++attempts === 1) throw Error('Delete aborted')
+    },
+    async afterFirstPoll(page) {
+      assert.equal(page.error, 'Temporary database write failure')
+      assert.equal(page.saved.lastSequence, 0)
+      await page.disconnect()
+      assert.equal(page.error, 'Delete aborted')
+      assert.equal(page.replaced, false)
+      await page.disconnect()
+      assert.equal(page.replaced, true)
+    },
+  })
+  assert.equal(result.saved, null)
+  assert.equal(result.openDatabases, 0)
 })
 
 test('disconnect waits for an in-flight cache retry before clearing the session', async (t) => {

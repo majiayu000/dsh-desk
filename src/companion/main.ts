@@ -72,6 +72,7 @@ async function writeSession(value: StoredSession): Promise<void> {
       transaction.objectStore('pairings').put(value)
       transaction.oncomplete = () => resolve()
       transaction.onerror = () => reject(transaction.error)
+      transaction.onabort = transaction.onerror
     })
   } finally {
     database.close()
@@ -86,6 +87,7 @@ async function clearSession(): Promise<void> {
       transaction.objectStore('pairings').delete('active')
       transaction.oncomplete = () => resolve()
       transaction.onerror = () => reject(transaction.error)
+      transaction.onabort = transaction.onerror
     })
   } finally {
     database.close()
