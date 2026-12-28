@@ -3,22 +3,27 @@ import assert from "node:assert/strict";
 const repository = "majiayu000/dsh-desk";
 const github = `https://github.com/${repository}`;
 function timestamp(value) {
-  if (typeof value !== "string" || !/^\d{4}-\d\d-\d\dT/.test(value) || !Number.isFinite(Date.parse(value))) return false;
+  if (typeof value !== "string" || !/^\d{4}-\d\d-\d\dT/.test(value)) return NaN;
+  // Keep legacy timestamps without an offset, but interpret them in UTC on every host.
+  const utc = /T\d\d:\d\d(?::\d\d(?:\.\d+)?)?$/.test(value) ? value + "Z" : value;
+  const instant = Date.parse(utc);
   // Date.parse can roll February 30 into March. Check the source calendar day
   // separately so an explicit time-zone offset may still cross UTC midnight.
   const civil = value.slice(0, 10);
   const midnight = new Date(civil + "T00:00:00Z");
-  return Number.isFinite(midnight.getTime()) && midnight.toISOString().slice(0, 10) === civil;
+  return Number.isFinite(midnight.getTime()) && midnight.toISOString().slice(0, 10) === civil ? instant : NaN;
 }
 const success = (value) => value?.status === "completed" && value.conclusion === "success";
 
 export function validateEvidence(evidence) {
   const { release, build, workflow } = evidence;
   assert.equal(evidence.schemaVersion, 1, "Unsupported release evidence schema");
-  assert.ok(timestamp(evidence.observedAt), "Evidence observation timestamp is required");
+  const observed = timestamp(evidence.observedAt);
+  const published = timestamp(release.published_at);
+  assert.ok(Number.isFinite(observed), "Evidence observation timestamp is required");
   assert.equal(release.draft, false, "Draft releases cannot be advertised as published");
-  assert.ok(timestamp(release.published_at), "Release publication timestamp is required");
-  assert.ok(Date.parse(release.published_at) <= Date.parse(evidence.observedAt), "Observation predates publication");
+  assert.ok(Number.isFinite(published), "Release publication timestamp is required");
+  assert.ok(published <= observed, "Observation predates publication");
   assert.match(build.version, /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/, "Invalid tagged build version");
   assert.match(build.harnessVersion, /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/, "Harness version must be pinned");
   assert.match(build.commit, /^[0-9a-f]{40}$/, "Exact tagged source commit is required");
