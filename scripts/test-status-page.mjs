@@ -333,6 +333,31 @@ for (const [lang, stalled, afterHeaders] of [
   }
 }
 
+for (const [label, prOutcome, pushOutcome, expected] of [
+  ["failed-pr", failed, completed, "verified"],
+  ["failed-push", completed, failed, "blocked"],
+]) {
+  // A fork PR and the main-branch push can both report head_branch=main.
+  const runs = [
+    { ...ciRun, ...prOutcome, event: "pull_request", head_branch: "main",
+      head_sha: "f".repeat(40), html_url: "https://example.test/ci/fork-pr" },
+    { ...ciRun, ...pushOutcome, event: "push", head_branch: "main" },
+  ];
+  const result = await renderScenario(`main-push-${label}`, "en", (url) => {
+    if (!url.includes("ci.yml/runs")) return successfulFetch(url);
+    const query = new URL(url).searchParams;
+    const matches = runs.filter((run) => run.head_branch === query.get("branch")
+      && (!query.has("event") || run.event === query.get("event")));
+    return jsonResponse({ workflow_runs: matches.slice(0, Number(query.get("per_page"))) });
+  });
+  assert.equal(result.ci.dataset.state, expected, label);
+  assert.equal(result.ci.querySelector("a").href, ciRun.html_url, label);
+  assert.equal(result.ci.querySelector("[data-detail]").textContent, "Commit abcdef0", label);
+  assert.equal(result.overall.dataset.state, expected, label);
+  assert.equal(result.overall.querySelector("a").href,
+    expected === "blocked" ? ciRun.html_url : compatibilityRun.html_url, label);
+}
+
 const failedCi = await renderScenario("failed-ci", "en", (url) => {
   if (url.includes("ci.yml/runs")) return jsonResponse({ workflow_runs: [{ ...ciRun, ...failed }] });
   return successfulFetch(url);
