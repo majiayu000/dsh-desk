@@ -74,8 +74,9 @@ async function fetchJson(url) {
   }
 }
 
-async function latestRun(workflow) {
-  const data = await fetchJson(`${apiRoot}/actions/workflows/${workflow}/runs?branch=main&per_page=1`);
+async function latestRun(workflow, event) {
+  const eventFilter = event ? `&event=${encodeURIComponent(event)}` : "";
+  const data = await fetchJson(`${apiRoot}/actions/workflows/${workflow}/runs?branch=main&per_page=1${eventFilter}`);
   return data.workflow_runs?.[0] ?? null;
 }
 
@@ -124,7 +125,7 @@ function renderVersion(packageData, catalogData) {
 async function loadRadar() {
   const results = await Promise.allSettled([
     latestRun("compatibility.yml"),
-    latestRun("ci.yml"),
+    latestRun("ci.yml", "push"),
     fetchJson(`${rawRoot}/package.json`),
   ]);
 
