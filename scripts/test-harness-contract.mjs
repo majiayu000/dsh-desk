@@ -104,10 +104,15 @@ async function stopProcess(child) {
   } catch {
     child.kill("SIGINT");
   }
-  await Promise.race([
-    new Promise((resolveExit) => child.once("exit", resolveExit)),
-    new Promise((resolveDelay) => setTimeout(resolveDelay, 3_000)),
-  ]);
+  let shutdownTimer;
+  try {
+    await Promise.race([
+      new Promise((resolveExit) => child.once("exit", resolveExit)),
+      new Promise((resolveDelay) => { shutdownTimer = setTimeout(resolveDelay, 3_000); }),
+    ]);
+  } finally {
+    clearTimeout(shutdownTimer);
+  }
   if (child.exitCode === null && child.signalCode === null) {
     try {
       process.kill(-child.pid, "SIGKILL");
@@ -139,10 +144,11 @@ async function waitForHealthyUrl(child) {
     });
   });
 
+  let startupTimer;
   const timeout = new Promise((_, rejectTimeout) => {
-    setTimeout(() => rejectTimeout(new Error(`runtime did not become ready in ${timeoutMs}ms\n${stderr}`)), timeoutMs);
+    startupTimer = setTimeout(() => rejectTimeout(new Error(`runtime did not become ready in ${timeoutMs}ms\n${stderr}`)), timeoutMs);
   });
-  const url = await Promise.race([readyUrl, timeout]);
+  const url = await Promise.race([readyUrl, timeout]).finally(() => clearTimeout(startupTimer));
 
   const deadline = Date.now() + 10_000;
   let lastError = "no response";
