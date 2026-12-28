@@ -4,19 +4,26 @@ const SHELL = ['/companion.html', '/companion.webmanifest', '/companion-icon.svg
 async function installShell() {
   // The first page loads its Vite bundles before this worker controls any requests.
   // Use the exact shell response we are going to store to discover its built assets.
-  const [page, ...staticFiles] = SHELL
+  const [page] = SHELL
   const response = await fetch(page, { cache: 'reload' })
   if (response.status !== 200) throw Error('Could not load the companion shell')
+  await cacheShell(await caches.open(CACHE), page, response, true)
+}
+
+async function cacheShell(cache, request, response, refreshAll = false) {
   const html = await response.clone().text()
-  const assets = new Set(staticFiles)
+  const assets = new Set(SHELL.slice(1))
   for (const tag of html.matchAll(/<(?:script|link)\b[^>]*>/gi)) {
     const path = /\s(?:src|href)\s*=\s*(["'])(\/assets\/[^"']+)\1/i.exec(tag[0])?.[2]
     if (path) assets.add(path)
   }
-  const cache = await caches.open(CACHE)
-  // Do not replace the offline page if any of its new dependencies is missing.
-  await cache.addAll([...assets])
-  await cache.put(page, response)
+  // A live navigation can cross releases just like installation. Keep the old
+  // shell usable until every dependency of the replacement is available.
+  const paths = [...assets]
+  const cached = refreshAll ? [] : await Promise.all(paths.map((path) => cache.match(path)))
+  const missing = paths.filter((_, index) => !cached[index])
+  if (missing.length) await cache.addAll(missing)
+  await cache.put(request, response)
 }
 
 self.addEventListener('install', (event) => {
@@ -41,7 +48,9 @@ self.addEventListener('fetch', (event) => {
     if (response.status !== 200) return response
     const copy = response.clone()
     // Keep the worker alive through the write without holding up the online response.
-    event.waitUntil(caches.open(CACHE).then((cache) => cache.put(event.request, copy)).catch(() => {
+    event.waitUntil(caches.open(CACHE).then((cache) => url.pathname === SHELL[0]
+      ? cacheShell(cache, event.request, copy)
+      : cache.put(event.request, copy)).catch(() => {
       // Offline storage is best effort (for example, when the cache quota is full).
     }))
     return response

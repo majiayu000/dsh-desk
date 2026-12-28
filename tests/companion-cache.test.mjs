@@ -208,3 +208,34 @@ test('a missing boot asset rejects installation before replacing the cached page
   const old = await fire('fetch', { request: { url: keyOf('/companion.html'), method: 'GET', mode: 'navigate' } })
   assert.equal(await old.text(), first)
 })
+
+for (const page of ['/companion.html', '/companion.html?view=latest']) {
+  test(`a live refresh of ${page} promotes only a bootable offline shell`, async () => {
+    const html = (name) => `<script type="module" src="/assets/${name}.js"></script>`
+    let online = true
+    let ready = false
+    const { fire } = worker(async () => {
+      if (!online) throw Error('offline')
+      return new Response(html('new'))
+    }, (path) => {
+      if (path === '/companion.html') return new Response(html('old'))
+      if (path === '/assets/new.js' && !ready) return new Response('unavailable', { status: 503 })
+      return new Response('file:' + path)
+    })
+    await fire('install')
+    const request = (path, mode) => ({ url: keyOf(path), method: 'GET', mode })
+    const navigate = (lifetime = []) => fire('fetch', { request: request(page, 'navigate') }, lifetime)
+    const asset = (name) => fire('fetch', { request: request('/assets/' + name + '.js', 'cors') })
+
+    for (const expected of ['old', 'new']) {
+      online = true
+      ready = expected === 'new'
+      const lifetime = []
+      assert.equal(await (await navigate(lifetime)).text(), html('new'), 'preserve the live response')
+      await Promise.all(lifetime)
+      online = false
+      assert.equal(await (await navigate()).text(), html(expected), 'only promote a complete shell')
+      assert.equal(await (await asset(expected)).text(), 'file:/assets/' + expected + '.js')
+    }
+  })
+}
