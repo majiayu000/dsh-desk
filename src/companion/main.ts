@@ -231,6 +231,8 @@ async function poll(): Promise<void> {
       activeSession.snapshots = [...tasks.values()]
       snapshotsNeedSave = true
     }
+    // A slow or failed offline cache write must not hide a received task update.
+    renderTasks()
     if (snapshotsNeedSave) {
       attemptedSave = true
       await savePendingSnapshots(activeSession)
@@ -241,7 +243,6 @@ async function poll(): Promise<void> {
     if (result.skipped > 0) {
       showNotice(`跳过 ${result.skipped} 条无法解密或已过期的消息。`)
     }
-    renderTasks()
   } catch (error) {
     if (!disconnecting) showError(error)
   } finally {
