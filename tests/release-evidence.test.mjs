@@ -163,13 +163,20 @@ test("a malformed final document aborts --write before modifying either README",
   const stale = ["release-evidence", "build-versions"].map((name) =>
     `<!-- ${name}:start -->\nstale\n<!-- ${name}:end -->`).join("\n") + "\n";
   const documents = ["README.en.md", "README.md", "docs/compatibility.md"];
-  const before = [stale, stale, stale.replace("<!-- build-versions:end -->", "")];
-  documents.forEach((file, i) => writeFileSync(join(root, file), before[i]));
   const run = (...args) => spawnSync(process.execPath, [join(root, "scripts/release-evidence.mjs"), ...args], { encoding: "utf8" });
-  const invalid = run("--write");
-  assert.equal(invalid.status, 1);
-  assert.match(invalid.stderr, /Expected one <!-- build-versions:end -->/);
-  assert.deepEqual(documents.map((file) => readFileSync(join(root, file), "utf8")), before);
+  const nested = ["<!-- build-versions:start -->", "<!-- release-evidence:start -->", "stale",
+    "<!-- release-evidence:end -->", "<!-- build-versions:end -->"].join("\n");
+  for (const [malformed, message] of [
+    [stale.replace("<!-- build-versions:end -->", ""), /Expected one <!-- build-versions:end -->/],
+    [nested, /Overlapping build-versions markers/],
+  ]) {
+    const before = [stale, stale, malformed];
+    documents.forEach((file, i) => writeFileSync(join(root, file), before[i]));
+    const invalid = run("--write");
+    assert.equal(invalid.status, 1);
+    assert.match(invalid.stderr, message);
+    assert.deepEqual(documents.map((file) => readFileSync(join(root, file), "utf8")), before);
+  }
   writeFileSync(join(root, documents[2]), stale);
   assert.equal(run("--write").status, 0);
   assert.equal(run().status, 0);
