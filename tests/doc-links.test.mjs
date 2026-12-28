@@ -54,6 +54,33 @@ test("checks the path before a query or fragment, keeping encoded filename chara
   assert.ok(invalid.stderr.includes("README.md: missing local link target missing.md?plain=1#L1"), invalid.stderr);
 });
 
+test("preserves literal percent signs while decoding valid escapes in local paths", (t) => {
+  const { root, check } = createFixture(t);
+  const page = join(root, "README.md");
+  writeFileSync(join(root, "50% off #1.md"), "# Sale\n");
+  writeFileSync(join(root, "100%.md"), "# Complete\n");
+  writeFileSync(page, [
+    "[Complete](100%.md)",
+    "[Mixed](50%%20off%20%231.md?view=1#sale)",
+    "[Escaped](50%25%20off%20%231.md)",
+  ].join("\n"));
+
+  const valid = check();
+  assert.equal(valid.status, 0, valid.stderr);
+  writeFileSync(page, [
+    "[Missing](40%%20off.md)",
+    "[Invalid bytes](guide-%FF.md)",
+    "[Also missing](later.md)",
+  ].join("\n"));
+  const invalid = check();
+  assert.equal(invalid.status, 1);
+  assert.deepEqual(invalid.stderr.trim().split(/\r?\n/), [
+    "README.md: missing local link target 40%%20off.md",
+    "README.md: invalid UTF-8 in local link target guide-%FF.md",
+    "README.md: missing local link target later.md",
+  ]);
+});
+
 test("checks angle-bracket link destinations with spaces and parentheses", (t) => {
   const { root, check } = createFixture(t);
   writeFileSync(join(root, "Guide (draft).md"), "# Draft\n");
