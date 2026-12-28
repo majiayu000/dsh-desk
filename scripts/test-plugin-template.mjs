@@ -40,7 +40,7 @@ try {
   const manifest = JSON.parse(readFileSync(join(target, "package.json"), "utf8"));
   if (manifest.name !== packageName) throw new Error("generated package name differs");
   const readmeLines = readFileSync(join(target, "README.md"), "utf8").split(/\r?\n/);
-  for (const line of [`# ${packageName}`, `dsh plugin --profile web why ${packageName}`]) {
+  for (const line of [`# ${packageName}`, 'dsh plugin --profile web add "file:$PWD"', `dsh plugin --profile web why ${packageName}`]) {
     if (!readmeLines.includes(line)) throw new Error(`generated README is missing: ${line}`);
   }
   if (manifest.scripts && Object.keys(manifest.scripts).length > 0) {
