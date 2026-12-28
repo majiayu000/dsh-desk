@@ -63,6 +63,23 @@ test("draft, unpublished, and mismatched release metadata fail closed", () => {
   }
 });
 
+test("publication and observation reject impossible days without changing supported timestamp formats", () => {
+  for (const invalid of ["2025-02-29T12:00:00Z", "2024-02-30T12:00:00Z", "2026-04-31T00:00:00+01:00", "2026-01-01T12:00:00+25:00"]) {
+    for (const field of ["published_at", "observedAt"]) {
+      const e = fixture();
+      if (field === "published_at") { e.release.published_at = invalid; e.observedAt = "2027-01-01T00:00:00Z"; }
+      else { e.release.published_at = "2020-01-01T00:00:00Z"; e.observedAt = invalid; }
+      assert.throws(() => validateEvidence(e), field === "published_at" ? /publication timestamp/ : /observation timestamp/);
+    }
+  }
+  for (const stamp of ["2024-02-29T23:00:00Z", "2000-02-29T12:00:00.123Z", "2024-03-01T00:15:00+01:00", "2024-03-01T00:15:00+0100", "2024-03-01T00:15Z", "2024-03-01T00:15:00"]) {
+    const e = fixture(); e.release.published_at = stamp; e.observedAt = stamp;
+    assert.equal(validateEvidence(e), e);
+  }
+  const e = fixture(); e.release.published_at = "2024-03-01T00:15:00+01:00"; e.observedAt = "2024-02-29T23:15:00Z";
+  assert.equal(validateEvidence(e), e);
+});
+
 test("missing or unuploaded installers never produce a download link", () => {
   for (const state of ["missing", "uploading"]) {
     const copy = fixture();

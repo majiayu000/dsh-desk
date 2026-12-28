@@ -5,7 +5,7 @@
 ## 本地验证
 
 ```sh
-dsh plugin --profile web add file:$PWD
+dsh plugin --profile web add "file:$PWD"
 dsh --profile web --dump-config
 dsh plugin --profile web why @your-scope/dsh-plugin-example
 ```
