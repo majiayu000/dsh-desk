@@ -1,3 +1,4 @@
+import { throws as assertThrows } from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -23,6 +24,38 @@ assert(
 );
 assert(verificationAction.includes("actions/setup-node@v7"), "plugin candidate action must use setup-node@v7");
 
+const desktopPlatforms = ["macOS", "Windows", "Linux"];
+const nonemptyTextList = (value) =>
+  Array.isArray(value) && value.length > 0 &&
+  value.every((item) => typeof item === "string" && item.trim().length > 0);
+
+function assertCatalogLists(entry) {
+  assert(entry.trust?.reviewedAt && nonemptyTextList(entry.trust?.evidence), `${entry.id} lacks trust evidence`);
+  assert(nonemptyTextList(entry.capabilities), `${entry.id} lacks a capability summary`);
+  assert(Array.isArray(entry.platforms) && entry.platforms.length === desktopPlatforms.length &&
+    desktopPlatforms.every((platform) => entry.platforms.includes(platform)),
+    `${entry.id} must state all tested desktop platforms`);
+}
+
+{
+  const entry = {
+    id: "fixture", capabilities: ["Show label"], platforms: ["macOS", "Windows", "Linux"],
+    trust: { reviewedAt: "2026-01-01", evidence: ["fixture"] },
+  };
+  assertCatalogLists(entry);
+  assertCatalogLists({ ...entry, platforms: ["Linux", "macOS", "Windows"] });
+  for (const [overrides, message] of [
+    [{ capabilities: "Show label" }, /capability summary/],
+    [{ capabilities: ["   "] }, /capability summary/],
+    [{ platforms: "Win" }, /desktop platforms/],
+    [{ platforms: ["Windows", "Windows", "Windows"] }, /desktop platforms/],
+    [{ platforms: ["macOS", "Windows", "other"] }, /desktop platforms/],
+    [{ trust: { ...entry.trust, evidence: "fixture" } }, /trust evidence/],
+  ]) {
+    assertThrows(() => assertCatalogLists({ ...entry, ...overrides }), message);
+  }
+}
+
 const ids = new Set();
 const sources = new Set();
 for (const entry of catalog.entries) {
@@ -36,9 +69,7 @@ for (const entry of catalog.entries) {
     assert(entry.version === harnessVersion, `${entry.id} must match the pinned Harness family`);
   }
   assert(["available", "bundled"].includes(entry.status), `${entry.id} has an invalid status`);
-  assert(entry.trust?.reviewedAt && entry.trust?.evidence?.length > 0, `${entry.id} lacks trust evidence`);
-  assert(entry.capabilities?.length > 0, `${entry.id} lacks a capability summary`);
-  assert(entry.platforms?.length === 3, `${entry.id} must state all tested desktop platforms`);
+  assertCatalogLists(entry);
 }
 
 const testHome = mkdtempSync(join(tmpdir(), "dsh-desk-catalog-"));
