@@ -34,7 +34,15 @@ for (const relativeFile of markdownFiles) {
       continue;
     }
 
-    const pathOnly = decodeURIComponent(destination.split(/[?#]/, 1)[0]);
+    const rawPath = destination.split(/[?#]/, 1)[0];
+    let pathOnly;
+    try {
+      // A percent sign without two hex digits is literal filename text.
+      pathOnly = decodeURIComponent(rawPath.replace(/%(?![0-9a-f]{2})/gi, "%25"));
+    } catch {
+      failures.push(`${relativeFile}: invalid UTF-8 in local link target ${destination}`);
+      continue;
+    }
     if (!pathOnly) continue;
 
     // GitHub resolves a leading slash against the repository, not the host filesystem.
