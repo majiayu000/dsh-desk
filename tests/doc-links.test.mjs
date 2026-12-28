@@ -36,6 +36,25 @@ test("checks the exact tracked and untracked Markdown filenames reported by Git"
   assert.ok(invalid.stderr.includes(untracked + ": missing local link target missing.md"), invalid.stderr);
 });
 
+test("ignores top-level fenced examples but still checks adjacent prose", (t) => {
+  const { root, check } = createFixture(t);
+  const page = join(root, "README.md");
+  const lines = [
+    "[Self](README.md)",
+    "  ````markdown", "[Example](not-a-file.md)", "```",
+    "[Still literal](also-not-a-file.md)", "  `````",
+    "~~~md", "[Other example](sample.md)", "```", "~~~",
+  ];
+  writeFileSync(page, lines.join("\r\n"));
+  const valid = check();
+  assert.equal(valid.status, 0, valid.stderr);
+
+  writeFileSync(page, [...lines, "[Real](missing.md)", "```", "[Unclosed example](ignored.md)"].join("\n"));
+  const invalid = check();
+  assert.equal(invalid.status, 1);
+  assert.equal(invalid.stderr.trim(), "README.md: missing local link target missing.md");
+});
+
 test("checks the path before a query or fragment, keeping encoded filename characters", (t) => {
   const { root, check } = createFixture(t);
   writeFileSync(join(root, "guide#1.md"), "# Guide\n");
