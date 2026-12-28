@@ -100,6 +100,7 @@ export function stageReleaseArtifacts(platform, bundleRoot, outputDirectory, opt
       );
       if (
         !checksum ||
+        source !== `${sources.get(suffix.slice(0, -".sha256".length))}.sha256` ||
         checksum[2] !== sourceName ||
         !plan.has(join(destinationRoot, publishedName))
       ) {

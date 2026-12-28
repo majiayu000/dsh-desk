@@ -147,6 +147,21 @@ try {
     readFileSync(join(stagedMacRoot, `DSH.Desk_${version}_aarch64.app.tar.gz.sig`), "utf8"),
     fixture,
   );
+  // Flattened asset names alone cannot distinguish checksum files from a prior build.
+  for (const [misplaced, recorded] of [
+    [join(otherDir, "DSH Desk.dmg.sha256"), "DSH Desk.dmg"],
+    [join(bundleDir, "DSH.Desk.dmg.sha256"), "DSH.Desk.dmg"],
+  ]) {
+    renameSync(originalChecksum, misplaced);
+    writeFileSync(misplaced, `${"0".repeat(64)}  ${recorded}\n`);
+    const output = join(directory, "orphan-checksum");
+    assert.throws(
+      () => stageReleaseArtifacts("macos", macBundleRoot, output, { macArchitecture: "aarch64", version }),
+      /Checksum must name its staged installer/,
+    );
+    assert.equal(existsSync(output), false);
+    renameSync(misplaced, originalChecksum);
+  }
   writeFileSync(originalChecksum, `${fixtureDigest}  other.dmg\n`);
   const invalidRoot = join(directory, "invalid-mac");
   assert.throws(
