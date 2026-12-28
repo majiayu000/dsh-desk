@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -139,3 +139,27 @@ test("recognizes web, email, and telephone links without skipping nearby local p
     "README.md: missing local link target notes/chapter:one.md",
   ]);
 });
+
+for (const [page, label, readme, heading] of [
+  ["site/index.html", "development instructions", "README.en.md", "Development"],
+  ["site/zh-CN/index.html", "开发说明", "README.md", "开发"],
+]) {
+  test(`${page} links to the development section in its own language`, () => {
+    const source = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+    const html = source(page).replace(/<!--[\s\S]*?-->/g, "");
+    const faq = html.match(/<section\b[^>]*\sid=["']getting-started["'][^>]*>([\s\S]*?)<\/section>/i)?.[1];
+    assert.ok(faq, `Missing FAQ in ${page}`);
+    const links = [...faq.matchAll(/<a\b[^>]*?\shref\s*=\s*(["'])([^"'<>]+)\1[^>]*>([\s\S]*?)<\/a>/gi)]
+      .filter(([, , , text]) => text.replace(/<[^>]+>/g, "").trim() === label);
+    assert.equal(links.length, 1, `Expected one "${label}" link in ${page}`);
+
+    const target = new URL(links[0][2]);
+    assert.equal(target.origin, "https://github.com");
+    assert.equal(target.pathname, `/majiayu000/dsh-desk/blob/main/${readme}`);
+    // Both target headings consist of one plain word, including the Chinese title.
+    assert.equal(decodeURIComponent(target.hash.slice(1)), heading.toLowerCase());
+    const prose = source(readme).replace(/<!--[\s\S]*?-->/g, "")
+      .replace(/^```[^\n]*\n[\s\S]*?^```[ \t]*\r?$/gm, "");
+    assert.ok(prose.split(/\r?\n/).includes(`## ${heading}`), `${readme} is missing its ${heading} heading`);
+  });
+}
