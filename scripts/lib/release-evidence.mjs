@@ -101,6 +101,7 @@ export function replaceBlock(source, name, content) {
   const from = source.indexOf(start) + start.length;
   const to = source.indexOf(end);
   assert.ok(from <= to, `Reversed ${name} markers`);
+  assert.ok(!/<!-- (?:release-evidence|build-versions):(?:start|end) -->/.test(source.slice(from, to)), `Overlapping ${name} markers`);
   const newline = source.includes("\r\n") ? "\r\n" : "\n";
   const normalized = content.replace(/\r?\n/g, newline);
   return `${source.slice(0, from)}${newline}${normalized}${newline}${source.slice(to)}`;
