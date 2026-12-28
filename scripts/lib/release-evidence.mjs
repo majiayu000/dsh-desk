@@ -2,7 +2,14 @@ import assert from "node:assert/strict";
 
 const repository = "majiayu000/dsh-desk";
 const github = `https://github.com/${repository}`;
-const timestamp = (value) => typeof value === "string" && /^\d{4}-\d\d-\d\dT/.test(value) && Number.isFinite(Date.parse(value));
+function timestamp(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d\d-\d\dT/.test(value) || !Number.isFinite(Date.parse(value))) return false;
+  // Date.parse can roll February 30 into March. Check the source calendar day
+  // separately so an explicit time-zone offset may still cross UTC midnight.
+  const civil = value.slice(0, 10);
+  const midnight = new Date(civil + "T00:00:00Z");
+  return Number.isFinite(midnight.getTime()) && midnight.toISOString().slice(0, 10) === civil;
+}
 const success = (value) => value?.status === "completed" && value.conclusion === "success";
 
 export function validateEvidence(evidence) {
