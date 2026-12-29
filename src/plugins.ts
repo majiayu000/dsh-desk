@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import { open } from '@tauri-apps/plugin-dialog'
 import catalogData from './plugin-catalog.json'
+import { catalogPackageSpec, searchCatalog } from './plugin-catalog-search'
 import { resolveReviewedOperation, type ResolvedPluginOperation } from './plugin-review'
 import { clipboardPluginSource, parsePluginInstallInput } from './plugin-source'
 import './plugins.css'
@@ -319,7 +320,7 @@ function catalogCard(entry: CatalogEntry): HTMLElement {
   const title = document.createElement('h3')
   title.textContent = entry.title
   const packageName = document.createElement('code')
-  packageName.textContent = `${entry.package}@${entry.version}`
+  packageName.textContent = catalogPackageSpec(entry)
   const summary = document.createElement('p')
   summary.className = 'catalog-summary'
   summary.textContent = entry.summary
@@ -356,14 +357,7 @@ function catalogCard(entry: CatalogEntry): HTMLElement {
 }
 
 function renderCatalog(): void {
-  const query = catalogSearch.value.trim().toLocaleLowerCase('zh-CN')
-  const entries = catalog.entries.filter((entry) => {
-    if (selectedCategory !== 'all' && entry.category !== selectedCategory) return false
-    const searchable = [entry.title, entry.package, entry.summary, ...entry.capabilities]
-      .join(' ')
-      .toLocaleLowerCase('zh-CN')
-    return searchable.includes(query)
-  })
+  const entries = searchCatalog(catalog.entries, selectedCategory, catalogSearch.value)
   catalogList.replaceChildren(...entries.map(catalogCard))
   catalogCount.textContent = `${entries.length} 个条目 · 适配 DSH Desk ${catalog.desktopVersion}`
   if (entries.length === 0) {
