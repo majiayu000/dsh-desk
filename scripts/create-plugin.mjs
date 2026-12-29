@@ -2,8 +2,8 @@ import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node
 import { resolve } from "node:path";
 
 const projectRoot = resolve(import.meta.dirname, "..");
-const [targetValue, packageName] = process.argv.slice(2);
-if (!targetValue || !packageName) {
+const [targetValue, packageName, ...extra] = process.argv.slice(2);
+if (!targetValue || !packageName || extra.length !== 0) {
   throw new Error("Usage: pnpm create:plugin <target-directory> <package-name>");
 }
 // npm's length limit includes the scope; its reserved names are unscoped.
