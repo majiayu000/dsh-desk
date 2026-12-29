@@ -138,6 +138,9 @@ impl UpdateCoordinator {
         }
 
         session.phase = UpdatePhase::Checking;
+        session.update = None;
+        session.available_version = None;
+        session.notes = None;
         session.error = None;
         session.downloaded_bytes = 0;
         session.total_bytes = None;
@@ -644,6 +647,26 @@ mod tests {
                 .begin_check()
                 .expect("second check should be ignored")
         );
+    }
+
+    #[test]
+    fn failed_recheck_does_not_advertise_the_previous_release() {
+        let coordinator = UpdateCoordinator::default();
+        {
+            let mut session = coordinator.session.lock().unwrap();
+            session.phase = UpdatePhase::Available;
+            session.available_version = Some("1.1.0".to_string());
+            session.notes = Some("previous release".to_string());
+        }
+
+        assert!(coordinator.begin_check().unwrap());
+        coordinator.fail("offline".to_string());
+
+        let session = coordinator.session.lock().unwrap();
+        assert_eq!(session.phase, UpdatePhase::Error);
+        assert_eq!(session.error.as_deref(), Some("offline"));
+        assert!(session.available_version.is_none());
+        assert!(session.notes.is_none());
     }
 
     #[test]
