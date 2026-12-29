@@ -1,6 +1,14 @@
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 
+import assert from "node:assert/strict";
+import { macPackageMode } from "./lib/macos-package-mode.mjs";
+
+assert.equal(macPackageMode({ DSH_ALLOW_ADHOC: "1" }), "preview");
+assert.equal(macPackageMode({ DSH_PRESERVE_SIGNATURE: "1" }), "release");
+assert.throws(() => macPackageMode({}), /Set exactly one/);
+assert.throws(() => macPackageMode({ DSH_ALLOW_ADHOC: "1", DSH_PRESERVE_SIGNATURE: "1" }), /Set exactly one/);
+
 const root = resolve(import.meta.dirname, "..");
 const script = resolve(root, "scripts/check-release-env.mjs");
 const baseEnvironment = { ...process.env };
