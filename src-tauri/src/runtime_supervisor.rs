@@ -676,21 +676,31 @@ fn spawn_output_reader(
     log: Arc<Mutex<File>>,
 ) {
     thread::spawn(move || {
-        for line in BufReader::new(reader).lines().map_while(Result::ok) {
-            let label = match stream {
-                RuntimeStream::Stdout => "stdout",
-                RuntimeStream::Stderr => "stderr",
-            };
-            write_log(&log, label, &line);
-            let message = match stream {
-                RuntimeStream::Stdout => RuntimeOutput::Stdout(line),
-                RuntimeStream::Stderr => RuntimeOutput::Stderr(line),
-            };
-            if tx.send(message).is_err() {
-                break;
-            }
-        }
+        drain_runtime_output(reader, stream, tx, |label, line| {
+            write_log(&log, label, line)
+        });
     });
+}
+
+fn drain_runtime_output(
+    reader: impl Read,
+    stream: RuntimeStream,
+    tx: Sender<RuntimeOutput>,
+    mut log_line: impl FnMut(&str, &str),
+) {
+    for line in BufReader::new(reader).lines().map_while(Result::ok) {
+        let label = match stream {
+            RuntimeStream::Stdout => "stdout",
+            RuntimeStream::Stderr => "stderr",
+        };
+        log_line(label, &line);
+        let message = match stream {
+            RuntimeStream::Stdout => RuntimeOutput::Stdout(line),
+            RuntimeStream::Stderr => RuntimeOutput::Stderr(line),
+        };
+        // Startup drops its receiver once ready; keep draining the live child's pipes.
+        let _ = tx.send(message);
+    }
 }
 
 fn write_log(log: &Arc<Mutex<File>>, stream: &str, line: &str) {
