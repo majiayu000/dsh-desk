@@ -115,6 +115,8 @@ async function openPage(t, initial, fetch, {
     get scheduledPolls() { return scheduledPolls },
     get replaced() { return replaced },
     get connection() { return nodes.get('#connection-label').textContent },
+    get updatedLabel() { return nodes.get('#updated-at').textContent },
+    get emptyStateHidden() { return nodes.get('#empty-state').hidden },
     get error() { return nodes.get('#error-banner').textContent },
   })
   const pollSaves = []
@@ -246,6 +248,26 @@ test('a failed cache write is retried even when the relay goes offline', async (
   assert.deepEqual(cursors, ['0', '1', '1'])
   assert.equal(result.writes, 2, 'empty poll after successful retry must not write again')
   assert.equal(result.openDatabases, 0, 'failed transactions must not leak database connections')
+})
+
+test('accepted tasks stay visible when cache persistence fails and the relay goes offline', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now })
+  const { receiver, message } = await completedMessage()
+  let polls = 0
+  const result = await openPage(t, { ...session, key: receiver, snapshots: [] }, async () => {
+    if (++polls === 1) return { ok: true, json: async () => ({ messages: [message] }) }
+    throw Error('offline')
+  }, {
+    failWrites: 1, additionalPolls: 1,
+    afterFirstPoll(page) {
+      assert.equal(page.error, 'Temporary database write failure')
+      assert.equal(page.saved.lastSequence, 0, 'the old cache must not be mistaken for a commit')
+      assert.equal(page.emptyStateHidden, true, 'the task list must leave its empty state')
+      assert.equal(page.updatedLabel, labelAt(now), 'the received snapshot must be rendered before persistence')
+    },
+  })
+  assert.equal(result.label, labelAt(now))
+  assert.equal(result.saved.lastSequence, 1)
 })
 
 test('commit aborts without request errors release both polling and disconnect', { timeout: 5_000 }, async (t) => {
