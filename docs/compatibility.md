@@ -82,7 +82,7 @@ Developer ID 或 Windows Authenticode 签名。
 
 每日任务还会在 Linux 临时工作区检查 npm `latest` 候选版本，依次验证桌面契约、打包 runtime 与插件 parity。候选检查失败不会修改仓库锁定版本或用户机器。
 
-`pnpm test:onboarding-contract` 检查首次配置的中文标题与保存按钮。固定版与压缩后的候选包可以使用不同的引号和空白，但 `onboardingTitle` 和 `onboardingSave` 必须各自保留约定的完整文案。版本一致性、Web 配置挂载与凭据只写契约仍须通过。
+`pnpm test:onboarding-contract` 检查首次配置的中文标题与保存按钮。固定版与压缩后的候选包可以使用不同的引号、空白或等价的 Unicode 转义（如 `添` 与 `\u6DFB`），但 `onboardingTitle` 和 `onboardingSave` 必须各自保留约定的完整文案。版本一致性、Web 配置挂载与凭据只写契约仍须通过。
 
 [兼容性雷达](https://www.dshdesk.com/zh-CN/#status) 的整体状态同时参考每日兼容检查和主分支 CI。仅 npm 候选失败时，雷达会标明三平台固定版本已经通过，并链接到候选任务；若主分支 CI 单独失败或仍在运行，则链接和时间对应那次 CI。已跳过的任务不算通过。若无法取得任务明细，单项显示为未知，整体仍可参考工作流结论。
 
