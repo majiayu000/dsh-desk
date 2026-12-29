@@ -6,7 +6,8 @@
   text-rendering: optimizeLegibility;
   --paper: #f0eadc;
   --ink: #161b1c;
-  --muted: #6b6d68;
+  --muted: #545650;
+  --orange-ink: #8f381e;
   --blue: #1d52f2;
   --orange: #ef633f;
   --line: rgba(22, 27, 28, .2);
@@ -113,7 +114,7 @@ h1 em { color: transparent; font-family: Georgia, serif; font-weight: 400; -webk
 }
 
 .pairing-panel > div { min-width: 0; }
-.pairing-index { color: var(--orange); font: 700 12px "Courier New", monospace; }
+.pairing-index { color: var(--orange-ink); font: 700 12px "Courier New", monospace; }
 .pairing-panel h2, .section-heading h2 { margin: 0 0 10px; font-size: 22px; letter-spacing: -.025em; }
 .pairing-panel p { max-width: 500px; margin: 0; color: var(--muted); font-size: 14px; line-height: 1.7; }
 .scope-stamp { grid-column: 2; display: flex; width: 100%; min-width: 0; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; padding: 11px 13px; border: 1px dashed var(--ink); font: 700 10px "Courier New", monospace; }
