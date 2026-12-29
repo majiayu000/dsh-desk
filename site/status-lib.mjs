@@ -1,6 +1,7 @@
 export function workflowState(run) {
   if (!run) return "unknown";
   if (run.status !== "completed") return "checking";
+  if (run.conclusion === "skipped") return "unknown";
   return run.conclusion === "success" ? "verified" : "blocked";
 }
 
