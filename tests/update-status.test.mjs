@@ -17,7 +17,7 @@ const hooks = registerHooks({
 test.after(() => hooks.deregister())
 
 let pageNumber = 0
-async function openPage(t, setPreference) {
+async function openPage(t, setPreference, { failListen = false } = {}) {
   const elements = new Map()
   const reads = []
   const handlers = new Map()
@@ -34,10 +34,20 @@ async function openPage(t, setPreference) {
       return elements.get(selector)
     },
   }
-  globalThis.window = { addEventListener(name, handler) { if (name === 'pagehide') close = handler } }
+  const timers = new Map()
+  let nextTimer = 0
+  globalThis.window = {
+    addEventListener(name, handler) { if (name === 'pagehide') close = handler },
+    setTimeout(fn) { timers.set(++nextTimer, fn); return nextTimer },
+    clearTimeout(id) { timers.delete(id) },
+  }
   globalThis.updateFixture = {
     async listen(name, handler) {
       assert.equal(name, 'update-status')
+      if (failListen) {
+        failListen = false
+        throw new Error('fixture: first subscription failed')
+      }
       publish = handler
       return () => {}
     },
@@ -57,7 +67,7 @@ async function openPage(t, setPreference) {
   await import('../src/update.ts?updatePage=' + ++pageNumber)
   assert.equal(reads.length, 1)
   return {
-    elements, initial: reads[0], close, reads,
+    elements, initial: reads[0], close, reads, timers,
     changeAutoDownload(checked) {
       elements.get('#auto-download').checked = checked
       return handlers.get('#auto-download:change')()
@@ -163,4 +173,32 @@ test('a preference reply after pagehide does not start a read or update the clos
   await change
   assert.equal(reads.length, 1)
   assert.equal(elements.get('#status-orbit').dataset.phase, 'ready')
+})
+
+test('subscription failure still reads status and reconnects to live updates', async (t) => {
+  const { initial, elements, reads, timers, refresh } = await openPage(t, undefined, { failListen: true })
+  initial.resolve(ready)
+  await nextTurn()
+  assert.equal(elements.get('#primary-action').textContent, '重启并安装')
+  assert.equal(timers.size, 1)
+  const [id, retry] = [...timers][0]
+  timers.delete(id)
+  retry()
+  await nextTurn()
+  assert.equal(reads.length, 2, 'reconnect must catch up on missed events')
+  reads[1].resolve(ready)
+  refresh().resolve({ ...ready, phase: 'upToDate', availableVersion: null, downloadReady: false })
+  await nextTurn()
+  assert.equal(elements.get('#status-orbit').dataset.phase, 'upToDate')
+  assert.equal(timers.size, 0)
+})
+
+test('closing the updater cancels its pending subscription retry', async (t) => {
+  const { initial, elements, close, timers } = await openPage(t, undefined, { failListen: true })
+  assert.equal(timers.size, 1)
+  close()
+  assert.equal(timers.size, 0)
+  initial.resolve(ready)
+  await nextTurn()
+  assert.equal(elements.get('#status-orbit').dataset.phase, undefined)
 })
