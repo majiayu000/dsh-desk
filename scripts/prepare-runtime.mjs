@@ -193,13 +193,28 @@ try {
     );
   }
 
+  // Verify the staged executable before replacing the previous usable bundle.
+  const harnessPin = packageJson.dependencies["@deepseek-ai/dsh"];
+  const harnessCheck = spawnSync(bundledNode, [join(bundledModules, "@deepseek-ai", "dsh", "lib", "bin.js"), "--version"], {
+    cwd: preparedRoot,
+    env: { ...env, DSH_HOME: join(stagingRoot, ".version-check-home"), COREPACK_ENABLE_NETWORK: "0", NO_COLOR: "1" },
+    encoding: "utf8",
+    timeout: 30_000,
+  });
+  if (harnessCheck.error) throw new Error(`Bundled Harness version check failed: ${harnessCheck.error.message}`);
+  if (harnessCheck.status !== 0) throw new Error(`Bundled Harness version check exited ${harnessCheck.status}`);
+  const bundledHarnessVersion = harnessCheck.stdout.trim();
+  if (bundledHarnessVersion !== harnessPin) {
+    throw new Error(`Bundled Harness reported ${bundledHarnessVersion}, package.json pins ${harnessPin}`);
+  }
+
   writeFileSync(
     join(preparedRoot, "runtime-manifest.json"),
     `${JSON.stringify({
       schema: 1,
       platform: platformKey,
       node: nodeVersion,
-      harness: packageJson.dependencies["@deepseek-ai/dsh"],
+      harness: bundledHarnessVersion,
       prunedNativeVariants,
     }, null, 2)}\n`,
   );
