@@ -274,7 +274,9 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     process.exit(1)
   })
   server.listen(port, host, () => {
-    console.log(`DSH Desk opaque relay listening on http://${host}:${port}`)
+    const bound = server.address()
+    const displayHost = bound.family === 'IPv6' ? `[${bound.address}]` : bound.address
+    console.log(`DSH Desk opaque relay listening on http://${displayHost}:${bound.port}`)
     console.log(`Allowed browser origin: ${allowedOrigin}`)
     if (!adminToken) {
       if (allowInsecure && !isLoopbackBindHost(host)) {
