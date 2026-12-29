@@ -277,7 +277,12 @@ async function startRelay(context, host, { adminToken = '', allowInsecure = '', 
   })
   let stdout = ''
   let stderr = ''
-  child.stdout.on('data', (chunk) => { stdout += chunk })
+  const announcement = new Promise((resolve) => {
+    child.stdout.on('data', (chunk) => {
+      stdout += chunk
+      if (stdout.includes('\n')) resolve()
+    })
+  })
   child.stderr.on('data', (chunk) => { stderr += chunk })
   const closed = once(child, 'close')
   context.after(async () => {
@@ -287,7 +292,10 @@ async function startRelay(context, host, { adminToken = '', allowInsecure = '', 
   let timer
   try {
     const result = await Promise.race([
-      once(child, 'message').then(([message]) => ({ address: message.address })),
+      once(child, 'message').then(async ([message]) => {
+        await announcement
+        return { address: message.address }
+      }),
       closed.then(([code]) => ({ code })),
       new Promise((_, reject) => {
         timer = setTimeout(() => reject(new Error('relay startup timed out')), 10_000)
@@ -317,6 +325,7 @@ for (const host of ['127.0.0.1', '::1']) {
     const result = await startRelay(context, host)
     assert.equal(result.address?.address, host, result.stderr)
     const base = `http://${host === '::1' ? '[::1]' : host}:${result.address.port}`
+    assert.equal(result.stdout.split(/\r?\n/u)[0], `DSH Desk opaque relay listening on ${base}`)
     assert.equal((await request(base, '/v1/mailboxes', { method: 'POST' })).status, 201)
   })
 }
