@@ -43,6 +43,21 @@ test("recorded public release renders the same tag and asset links in both langu
   }
 });
 
+test("recorded Harness pins accept exact build metadata and reject malformed versions", () => {
+  for (const pin of ["1.2.3", "0.2.1-rc.5", "1.2.3+001", "1.2.3-rc.1+build.001"]) {
+    const copy = fixture();
+    copy.build.harnessVersion = pin;
+    for (const language of ["en", "zh"]) {
+      assert.ok(renderRelease(copy, language).includes(`Harness \`${pin}\``));
+    }
+  }
+  for (const pin of ["01.2.3", "1.02.3", "1.2.03", "1.2.3-01", "1.2.3-rc..1", "1.2.3-rc.", "1.2.3+", "^1.2.3"]) {
+    const copy = fixture();
+    copy.build.harnessVersion = pin;
+    assert.throws(() => validateEvidence(copy), /Harness version must be pinned/, pin);
+  }
+});
+
 test("draft, unpublished, and mismatched release metadata fail closed", () => {
   for (const [change, message] of [
     [(e) => { e.release.draft = true; }, /Draft/],
@@ -165,7 +180,7 @@ for (const [lineEnding, newline] of [["LF", "\n"], ["CRLF", "\r\n"]]) {
 test(`offline CLI rejects stale docs and repairs them idempotently (${lineEnding})`, () => {
   const root = mkdtempSync(join(tmpdir(), "dsh-release-evidence-"));
   try {
-    for (const file of ["scripts/release-evidence.mjs", "scripts/lib/release-evidence.mjs", "docs/release-evidence.json", "package.json", "README.md", "README.en.md", "docs/compatibility.md"]) {
+    for (const file of ["scripts/release-evidence.mjs", "scripts/lib/release-evidence.mjs", "plugin-verification/exact-version.mjs", "docs/release-evidence.json", "package.json", "README.md", "README.en.md", "docs/compatibility.md"]) {
       mkdirSync(dirname(join(root, file)), { recursive: true });
       if (file.endsWith(".md")) {
         const source = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
@@ -195,7 +210,7 @@ test(`offline CLI rejects stale docs and repairs them idempotently (${lineEnding
 test("a malformed final document aborts --write before modifying either README", (t) => {
   const root = mkdtempSync(join(tmpdir(), "dsh-release-preflight-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  for (const file of ["scripts/release-evidence.mjs", "scripts/lib/release-evidence.mjs"]) {
+  for (const file of ["scripts/release-evidence.mjs", "scripts/lib/release-evidence.mjs", "plugin-verification/exact-version.mjs"]) {
     mkdirSync(dirname(join(root, file)), { recursive: true });
     copyFileSync(new URL(`../${file}`, import.meta.url), join(root, file));
   }
