@@ -3,7 +3,9 @@ import { createRequire } from 'node:module'
 import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { assertContract as assert, createContractReader } from './lib/contract.mjs'
+import { assertModelsEntry } from './lib/onboarding-composition.mjs'
 import { assertOnboardingCopy } from './lib/onboarding-copy.mjs'
 
 const projectRoot = resolve(import.meta.dirname, '..')
@@ -64,8 +66,12 @@ try {
   )
   if (result.error) throw result.error
   assert(result.status === 0, `real Harness composition exited ${result.status}: ${result.stderr}`)
-  assert(result.stdout.includes("name: '@deepseek-ai/dsh-client-ui-settings-models'"), 'real Web profile does not mount Models onboarding')
-  assert(!result.stdout.match(/id: ui-settings-models[\s\S]{0,160}disabled: true/u), 'Models onboarding is disabled')
+  // Read the same data-only YAML dialect as this Harness; never evaluate !!js.
+  const include = await import(pathToFileURL(dshRequire.resolve('@deepseek-ai/cordis-plugin-include')).href)
+  const rows = typeof include.parseEntryYaml === 'function'
+    ? include.parseEntryYaml(result.stdout)
+    : dshRequire('js-yaml').load(result.stdout, { schema: include.entryListSchema })
+  assertModelsEntry(rows)
 } finally {
   rmSync(testHome, { recursive: true, force: true })
 }
