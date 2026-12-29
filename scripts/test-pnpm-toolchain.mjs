@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import semver from "semver";
 import { assertContract as assert } from "./lib/contract.mjs";
 
 const root = resolve(import.meta.dirname, "..");
@@ -7,7 +8,11 @@ const packageJson = JSON.parse(readFileSync(join(root, "package.json"), "utf8"))
 const workspace = readFileSync(join(root, "pnpm-workspace.yaml"), "utf8");
 const pnpmVersion = packageJson.dependencies.pnpm;
 
-assert(typeof pnpmVersion === "string" && pnpmVersion.length > 0, "package.json must pin pnpm");
+const parsed = semver.parse(pnpmVersion);
+assert(
+  parsed && pnpmVersion === parsed.version + (parsed.build.length ? `+${parsed.build.join(".")}` : ""),
+  "package.json must pin pnpm to an exact SemVer version",
+);
 assert(
   packageJson.packageManager === `pnpm@${pnpmVersion}`,
   "packageManager must match the pnpm dependency pin",
