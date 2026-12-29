@@ -80,6 +80,31 @@ test("publication and observation reject impossible days without changing suppor
   assert.equal(validateEvidence(e), e);
 });
 
+test("offset-free release evidence has the same chronology in every host time zone", () => {
+  const previous = process.env.TZ;
+  try {
+    for (const zone of ["Etc/UTC", "America/Los_Angeles", "Asia/Shanghai"]) {
+      process.env.TZ = zone;
+      const e = fixture();
+      for (const [publication, observation] of [
+        ["2026-01-01T12:00:00", "2026-01-01T12:30:00Z"],
+        ["2026-01-01T12:00:00Z", "2026-01-01T12:30:00"],
+        ["1970-01-01T00:00", "1970-01-01T00:00:00Z"],
+      ]) {
+        e.release.published_at = publication;
+        e.observedAt = observation;
+        assert.equal(validateEvidence(e), e, zone);
+      }
+      e.release.published_at = "2026-01-01T12:00:00";
+      e.observedAt = "2026-01-01T11:59:59Z";
+      assert.throws(() => validateEvidence(e), /predates/, zone);
+    }
+  } finally {
+    if (previous === undefined) delete process.env.TZ;
+    else process.env.TZ = previous;
+  }
+});
+
 test("missing or unuploaded installers never produce a download link", () => {
   for (const state of ["missing", "uploading"]) {
     const copy = fixture();
