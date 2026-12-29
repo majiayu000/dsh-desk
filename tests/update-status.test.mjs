@@ -202,3 +202,50 @@ test('closing the updater cancels its pending subscription retry', async (t) => 
   await nextTurn()
   assert.equal(elements.get('#status-orbit').dataset.phase, undefined)
 })
+
+test('a confirmed preference survives a failed catch-up read', async (t) => {
+  for (const enabled of [true, false]) {
+    await t.test(enabled ? 'enable' : 'disable', async (t) => {
+      const before = { ...ready, autoDownload: !enabled }
+      const saved = { ...before, autoDownload: enabled }
+      const page = await openPage(t, async () => saved)
+      page.initial.resolve(before)
+      await nextTurn()
+      const change = page.changeAutoDownload(enabled)
+      await nextTurn()
+      assert.equal(page.reads.length, 2)
+      page.reads[1].reject(new Error('catch-up unavailable'))
+      await change
+      assert.equal(page.elements.get('#auto-download').checked, enabled)
+      assert.equal(page.elements.get('#auto-download').disabled, false)
+      assert.equal(page.elements.get('#primary-action').textContent, '重启并安装')
+    })
+  }
+})
+
+test('failed preference writes still restore the last confirmed setting', async (t) => {
+  const page = await openPage(t, async () => { throw new Error('save rejected') })
+  page.initial.resolve(ready)
+  await nextTurn()
+  await page.changeAutoDownload(true)
+  assert.equal(page.elements.get('#auto-download').checked, false)
+  assert.equal(page.reads.length, 1)
+})
+
+test('a newer status owns the preference when catch-up fails', async (t) => {
+  const reply = Promise.withResolvers()
+  const page = await openPage(t, () => reply.promise)
+  const old = { ...ready, phase: 'available', downloadReady: false }
+  page.initial.resolve(old)
+  await nextTurn()
+  const change = page.changeAutoDownload(true)
+  page.refresh().resolve(ready)
+  await nextTurn()
+  reply.resolve({ ...old, autoDownload: true })
+  await nextTurn()
+  assert.equal(page.reads.length, 3)
+  page.reads[2].reject(new Error('catch-up unavailable'))
+  await change
+  assert.equal(page.elements.get('#auto-download').checked, false)
+  assert.equal(page.elements.get('#primary-action').textContent, '重启并安装')
+})
