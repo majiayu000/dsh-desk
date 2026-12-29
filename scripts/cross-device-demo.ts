@@ -1,3 +1,4 @@
+import { waitForPairingResponse } from './lib/companion-pairing.mjs'
 import {
   createDeviceIdentity,
   deriveSessionKey,
@@ -44,19 +45,12 @@ console.log('Open this URL on the Companion device within two minutes:')
 console.log(`${companionUrl}#${encodePairingFragment(offer)}`)
 console.log('Waiting for the one-time device response…')
 
-let pairedDevice: { deviceId: string; publicKey: JsonWebKey } | null = null
-while (Date.now() < Date.parse(offer.expiresAt)) {
-  const response = await fetch(`${relayUrl}/v1/pairings/${offer.pairingId}/response`, {
+const pairedDevice = await waitForPairingResponse(Date.parse(offer.expiresAt), (signal: AbortSignal) =>
+  fetch(`${relayUrl}/v1/pairings/${offer.pairingId}/response`, {
     headers: { Authorization: `Bearer ${mailbox.writeToken}` },
-  })
-  if (response.status === 200) {
-    pairedDevice = await response.json() as { deviceId: string; publicKey: JsonWebKey }
-    break
-  }
-  if (response.status !== 204) throw new Error(`Pairing poll failed with ${response.status}`)
-  await sleep(1_000)
-}
-if (!pairedDevice) throw new Error('Pairing expired before a device responded')
+    signal,
+  }),
+) as { deviceId: string; publicKey: JsonWebKey }
 
 const sessionKey = await deriveSessionKey(desktop.privateKey, pairedDevice.publicKey, nonce, offer.pairingId)
 const startedAt = new Date().toISOString()
