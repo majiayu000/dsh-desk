@@ -12,6 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { spawnSync } from "node:child_process";
+import { macPackageMode } from "./lib/macos-package-mode.mjs";
 
 const projectRoot = resolve(import.meta.dirname, "..");
 const packageJson = JSON.parse(readFileSync(join(projectRoot, "package.json"), "utf8"));
@@ -20,19 +21,11 @@ const appPath = join(bundleRoot, "macos", "DSH Desk.app");
 const architecture = process.arch === "arm64" ? "aarch64" : process.arch;
 const dmgName = `DSH Desk_${packageJson.version}_${architecture}.dmg`;
 const dmgPath = join(bundleRoot, "dmg", dmgName);
-const stagingRoot = mkdtempSync(join(tmpdir(), "dsh-desk-dmg-"));
 
 if (process.platform !== "darwin") {
   throw new Error("The macOS release packager must run on macOS");
 }
-const adHocPreview = process.env.DSH_ALLOW_ADHOC === "1";
-const preserveSignature = process.env.DSH_PRESERVE_SIGNATURE === "1";
-
-if (!adHocPreview && !preserveSignature) {
-  throw new Error(
-    "Set DSH_ALLOW_ADHOC=1 for a preview or DSH_PRESERVE_SIGNATURE=1 for a signed release.",
-  );
-}
+const mode = macPackageMode(process.env);
 if (!appPath.endsWith(["bundle", "macos", "DSH Desk.app"].join(sep)) || !existsSync(appPath)) {
   throw new Error(`Built application is missing: ${appPath}`);
 }
@@ -44,8 +37,9 @@ function run(command, args) {
   }
 }
 
+const stagingRoot = mkdtempSync(join(tmpdir(), "dsh-desk-dmg-"));
 try {
-  if (adHocPreview) {
+  if (mode === "preview") {
     run("codesign", ["--force", "--deep", "--sign", "-", appPath]);
   }
   run("codesign", ["--verify", "--deep", "--strict", "--verbose=2", appPath]);
@@ -66,7 +60,7 @@ try {
     dmgPath,
   ]);
 
-  if (preserveSignature) {
+  if (mode === "release") {
     if (!process.env.APPLE_SIGNING_IDENTITY) {
       throw new Error("APPLE_SIGNING_IDENTITY is required to sign a release DMG");
     }
