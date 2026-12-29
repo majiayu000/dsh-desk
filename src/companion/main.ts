@@ -45,6 +45,7 @@ let pollTimer: number | null = null
 let snapshotsNeedSave = false
 let snapshotWrite: Promise<void> | null = null
 let disconnecting = false
+let clearingSession = false
 
 function openDatabase(): Promise<IDBDatabase> {
   return new Promise<IDBDatabase>((resolve, reject) => {
@@ -269,7 +270,8 @@ function showConnected(): void {
 }
 
 disconnectButton.addEventListener('click', async () => {
-  if (disconnecting) return
+  if (clearingSession) return
+  clearingSession = true
   disconnecting = true
   if (pollTimer !== null) window.clearTimeout(pollTimer)
   // No new task-cache writes may begin while disconnect is clearing the
@@ -278,7 +280,8 @@ disconnectButton.addEventListener('click', async () => {
   try {
     await clearSession()
   } catch (error) {
-    disconnecting = false
+    // Permit another cleanup attempt without reconnecting to the relay.
+    clearingSession = false
     showError(error)
     return
   }

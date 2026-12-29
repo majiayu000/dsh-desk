@@ -361,6 +361,39 @@ test('a failed relay poll cannot start a dirty cache retry during disconnect', a
   })
 })
 
+for (const relayFails of [false, true]) {
+  test(`failed disconnect stays paused when an outstanding relay read ${relayFails ? 'fails' : 'succeeds'}`, async (t) => {
+    const reading = Promise.withResolvers()
+    const finishRead = Promise.withResolvers()
+    let polls = 0
+    let deletes = 0
+    await openPage(t, session, async () => {
+      if (++polls === 2) { reading.resolve(); await finishRead.promise }
+      return { ok: true, json: async () => ({ messages: [] }) }
+    }, {
+      beforeDeleteCommit() {
+        if (++deletes === 1) throw Error('Delete failed')
+      },
+      async afterFirstPoll(page) {
+        page.startPoll()
+        await reading.promise
+        await page.disconnect()
+        assert.equal(page.error, 'Delete failed')
+        if (relayFails) finishRead.reject(Error('Late relay failure'))
+        else finishRead.resolve()
+        await new Promise((resolve) => setImmediate(resolve))
+        assert.equal(page.scheduledPolls, 1, 'the outstanding read must not restart polling')
+        assert.equal(page.error, 'Delete failed', 'retain the actionable local cleanup error')
+        assert.deepEqual(page.saved, session)
+        await page.disconnect()
+        assert.equal(page.replaced, true)
+        assert.equal(page.saved, null)
+        assert.equal(page.deletes, 2)
+      },
+    })
+  })
+}
+
 test('a failed clear leaves the pairing intact and permits retrying disconnect', async (t) => {
   let attempts = 0
   await openPage(t, session, reply([]), {
