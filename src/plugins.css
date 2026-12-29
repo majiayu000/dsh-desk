@@ -85,7 +85,7 @@ code { color: #9badde; }
 .catalog-card-footer { align-items: flex-end; padding-top: 13px; border-top: 1px solid rgba(255,255,255,.055); }
 .catalog-card-footer > span { max-width: 62%; color: #666f7f; font-size: 9px; line-height: 1.45; }
 .catalog-card-footer button { min-height: 31px; padding: 0 11px; font-size: 10px; }
-.catalog-boundary { margin: 12px 2px 0; color: #5f6775; font-size: 10px; line-height: 1.5; }
+.catalog-boundary { margin: 12px 2px 0; color: #96a1b1; font-size: 10px; line-height: 1.5; }
 
 .community-card {
   margin-bottom: 22px;
