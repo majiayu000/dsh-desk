@@ -235,10 +235,16 @@ pub fn dsh_home(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 }
 
 pub fn list_installed_plugins(app: &tauri::AppHandle) -> Result<Vec<InstalledPlugin>, String> {
-    let profile_dir = dsh_home(app)?.join("profiles/web");
+    list_profile_plugins(&dsh_home(app)?.join("profiles/web"))
+}
+
+fn list_profile_plugins(profile_dir: &Path) -> Result<Vec<InstalledPlugin>, String> {
     let manifest_path = profile_dir.join("package.json");
-    if !manifest_path.is_file() {
-        return Ok(Vec::new());
+    match fs::metadata(&manifest_path) {
+        Ok(metadata) if metadata.is_file() => {}
+        Ok(_) => return Err("读取 Profile 失败：package.json 不是普通文件。".to_string()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(format!("读取 Profile 失败：{error}")),
     }
 
     let manifest: serde_json::Value = serde_json::from_slice(
@@ -254,7 +260,7 @@ pub fn list_installed_plugins(app: &tauri::AppHandle) -> Result<Vec<InstalledPlu
         .map(|(name, requested)| InstalledPlugin {
             name: name.clone(),
             requested: requested.as_str().unwrap_or_default().to_string(),
-            version: installed_version(&profile_dir, name),
+            version: installed_version(profile_dir, name),
         })
         .collect::<Vec<_>>();
     plugins.sort_by(|left, right| left.name.cmp(&right.name));
@@ -731,6 +737,29 @@ mod tests {
         assert!(PluginAction::Add.is_mutating());
         assert!(PluginAction::Remove.is_mutating());
         assert!(PluginAction::Update.is_mutating());
+    }
+
+    #[test]
+    fn unreadable_manifest_is_not_an_empty_plugin_list() {
+        let profile = std::env::temp_dir().join(format!(
+            "dsh-profile-list-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir(&profile).unwrap();
+        assert!(super::list_profile_plugins(&profile).unwrap().is_empty());
+
+        let manifest = profile.join("package.json");
+        fs::write(&manifest, b"{}").unwrap();
+        assert!(super::list_profile_plugins(&profile).unwrap().is_empty());
+        fs::remove_file(&manifest).unwrap();
+        fs::create_dir(&manifest).unwrap();
+        let result = super::list_profile_plugins(&profile);
+        fs::remove_dir_all(profile).unwrap();
+        assert!(result.is_err(), "an unusable manifest must be reported");
     }
 
     #[test]
