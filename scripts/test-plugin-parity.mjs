@@ -124,8 +124,17 @@ try {
     run(packaged, desktopHome, ["--profile", "web", "--dump-config"]),
   );
 
-  run(development, referenceHome, ["plugin", "--profile", "web", "why", "@dsh-desk/test-plugin"]);
-  run(packaged, desktopHome, ["plugin", "--profile", "web", "why", "@dsh-desk/test-plugin"]);
+  const whyArgs = ["plugin", "--profile", "web", "why", "@dsh-desk/test-plugin"];
+  const readWhy = (runtime, home) => run(runtime, home, whyArgs)
+    .replaceAll(home, "<profile>")
+    .replaceAll(home.replaceAll("\\", "/"), "<profile>")
+    .replaceAll("\r\n", "\n");
+  const referenceWhy = readWhy(development, referenceHome);
+  const desktopWhy = readWhy(packaged, desktopHome);
+  if (!referenceWhy.trim() || !desktopWhy.trim()) {
+    throw new Error("plugin why returned an empty explanation");
+  }
+  assertEqual("plugin why output", referenceWhy, desktopWhy);
 
   run(development, referenceHome, ["plugin", "--profile", "web", "update", "@dsh-desk/test-plugin"]);
   run(packaged, desktopHome, ["plugin", "--profile", "web", "update", "@dsh-desk/test-plugin"]);
