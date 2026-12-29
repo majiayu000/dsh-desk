@@ -5,9 +5,15 @@
 ## 本地验证
 
 ```sh
+(
+set -e
+DSH_HOME=$(mktemp -d)
+export DSH_HOME
+trap 'rm -rf -- "$DSH_HOME"' 0
 dsh plugin --profile web add "file:$PWD"
 dsh --profile web --dump-config
 dsh plugin --profile web why @your-scope/dsh-plugin-example
+)
 ```
 
 ## 发布前检查
