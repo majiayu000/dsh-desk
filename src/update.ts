@@ -271,11 +271,14 @@ autoDownload.addEventListener('change', async () => {
   if (!status || preferenceBusy) return
   preferenceBusy = true
   autoDownload.disabled = true
+  const beforeWrite = status
   try {
-    await invokeStatus('set_update_auto_download', { enabled: autoDownload.checked })
-    // A preference acknowledgement can contain a pre-download snapshot. Read the
-    // current state through the same ordered path as status events and actions.
-    if (!disposed) await refreshStatus()
+    const saved = await invokeStatus('set_update_auto_download', { enabled: autoDownload.checked })
+    if (disposed) return
+    // Keep the confirmed setting if the catch-up read fails. A newer status event
+    // owns the whole snapshot; never replace its phase or preference with the reply.
+    if (status === beforeWrite) status = { ...status, autoDownload: saved.autoDownload }
+    await refreshStatus()
   } catch {
     if (!disposed) autoDownload.checked = status.autoDownload
   } finally {
