@@ -73,10 +73,10 @@ const requiredTargets = [
   "linux-x86_64-deb",
 ];
 const suffixes = new Map([
-  ["darwin-aarch64", ".app.tar.gz"],
-  ["darwin-aarch64-app", ".app.tar.gz"],
-  ["darwin-x86_64", ".app.tar.gz"],
-  ["darwin-x86_64-app", ".app.tar.gz"],
+  ["darwin-aarch64", "_aarch64.app.tar.gz"],
+  ["darwin-aarch64-app", "_aarch64.app.tar.gz"],
+  ["darwin-x86_64", "_x64.app.tar.gz"],
+  ["darwin-x86_64-app", "_x64.app.tar.gz"],
   ["windows-x86_64", ".exe"],
   ["windows-x86_64-nsis", ".exe"],
   ["linux-x86_64", ".appimage"],
@@ -99,7 +99,7 @@ for (const target of requiredTargets) {
   }
   const filename = decodeURIComponent(url.pathname).toLowerCase();
   if (!filename.endsWith(suffixes.get(target))) {
-    throw new Error(`${target} update URL has the wrong installer format`);
+    throw new Error(`${target} update URL must end with ${suffixes.get(target)}`);
   }
 }
 for (const [generic, specific] of [

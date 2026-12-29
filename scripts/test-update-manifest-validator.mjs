@@ -25,10 +25,10 @@ const signature = Buffer.from(
   "untrusted comment: test signature\nRWQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\ntrusted comment: test timestamp\nRWQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n",
 ).toString("base64");
 const targetUrls = {
-  "darwin-aarch64": `https://github.com/majiayu000/dsh-desk/releases/download/${tag}/DSH.Desk.app.tar.gz`,
-  "darwin-aarch64-app": `https://github.com/majiayu000/dsh-desk/releases/download/${tag}/DSH.Desk.app.tar.gz`,
-  "darwin-x86_64": `https://github.com/majiayu000/dsh-desk/releases/download/${tag}/DSH.Desk.x64.app.tar.gz`,
-  "darwin-x86_64-app": `https://github.com/majiayu000/dsh-desk/releases/download/${tag}/DSH.Desk.x64.app.tar.gz`,
+  "darwin-aarch64": `https://github.com/majiayu000/dsh-desk/releases/download/${tag}/DSH.Desk_${version}_aarch64.app.tar.gz`,
+  "darwin-aarch64-app": `https://github.com/majiayu000/dsh-desk/releases/download/${tag}/DSH.Desk_${version}_aarch64.app.tar.gz`,
+  "darwin-x86_64": `https://github.com/majiayu000/dsh-desk/releases/download/${tag}/DSH.Desk_${version}_x64.app.tar.gz`,
+  "darwin-x86_64-app": `https://github.com/majiayu000/dsh-desk/releases/download/${tag}/DSH.Desk_${version}_x64.app.tar.gz`,
   "windows-x86_64": `https://github.com/majiayu000/dsh-desk/releases/download/${tag}/DSH.Desk-setup.exe`,
   "windows-x86_64-nsis": `https://github.com/majiayu000/dsh-desk/releases/download/${tag}/DSH.Desk-setup.exe`,
   "linux-x86_64": `https://github.com/majiayu000/dsh-desk/releases/download/${tag}/DSH.Desk.AppImage`,
@@ -85,6 +85,22 @@ try {
   if (valid.status !== 0) throw new Error(valid.stderr || valid.stdout);
   const normalized = JSON.parse(readFileSync(manifestPath, "utf8"));
   if (normalized.version !== version) throw new Error("validator changed the manifest version");
+
+  // Both aliases can agree with each other while pointing at the other CPU's asset.
+  for (const [target, other] of [
+    ["darwin-aarch64", "darwin-x86_64"],
+    ["darwin-x86_64", "darwin-aarch64"],
+  ]) {
+    const wrongCpu = manifest();
+    wrongCpu.platforms[target] = { ...wrongCpu.platforms[other] };
+    wrongCpu.platforms[`${target}-app`] = { ...wrongCpu.platforms[other] };
+    writeFileSync(manifestPath, JSON.stringify(wrongCpu));
+    const result = validate();
+    if (result.status === 0 || !result.stderr.includes(target)) {
+      throw new Error(`validator failed to reject a wrong-architecture ${target} artifact`);
+    }
+  }
+  writeFileSync(manifestPath, JSON.stringify(manifest()));
 
   const publishedRelease = JSON.parse(readFileSync(releasePath, "utf8"));
   writeFileSync(releasePath, JSON.stringify({ ...publishedRelease, draft: true }));
