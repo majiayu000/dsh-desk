@@ -12,7 +12,9 @@ const hooks = registerHooks({
       './plugins.css': '',
     }
     if (Object.hasOwn(stubs, specifier)) return { url: 'data:text/javascript,' + encodeURIComponent(stubs[specifier]), shortCircuit: true }
-    if (specifier === './plugin-review' || specifier === './plugin-source') return next(specifier + '.ts', context)
+    if (['./plugin-review', './plugin-source', './plugin-catalog-search'].includes(specifier)) {
+      return next(specifier + '.ts', context)
+    }
     return next(specifier, context)
   },
 })
