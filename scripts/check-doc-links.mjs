@@ -24,7 +24,22 @@ for (const relativeFile of markdownFiles) {
   const absoluteFile = resolve(projectRoot, relativeFile);
   const source = readFileSync(absoluteFile, "utf8");
 
-  for (const match of source.matchAll(linkPattern)) {
+  // Top-level fenced examples are literal text, including apparent links.
+  // A closer must use the opening character and be at least as long.
+  let fence = "";
+  const prose = source.split(/\r\n?|\n/).map((line) => {
+    if (fence) {
+      const close = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line);
+      if (close && close[1][0] === fence[0] && close[1].length >= fence.length) fence = "";
+      return "";
+    }
+    const open = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    if (!open || (open[1][0] === "`" && open[2].includes("`"))) return line;
+    fence = open[1];
+    return "";
+  }).join("\n");
+
+  for (const match of prose.matchAll(linkPattern)) {
     const destination = match[1] ?? match[2];
     if (
       destination.startsWith("#") ||
