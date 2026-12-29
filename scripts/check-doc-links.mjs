@@ -18,7 +18,7 @@ const markdownFiles = listMarkdown("--cached", "--others", "--exclude-standard")
 
 const failures = [];
 // Angle-bracket destinations may contain spaces and literal parentheses.
-const linkPattern = /(?<!!)\[[^\]]*\]\((?:<([^<>\r\n]*)>|([^)\s]+))(?:\s+["'][^"']*["'])?\)/g;
+const linkPattern = /(?<!!)\[[^\]]*\]\((?:<([^<>\r\n]*)>|([^)\s]+))(?:\s+(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'))?\)/g;
 
 for (const relativeFile of markdownFiles) {
   const absoluteFile = resolve(projectRoot, relativeFile);

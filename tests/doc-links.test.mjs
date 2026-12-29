@@ -209,3 +209,22 @@ for (const [page, label, readme, heading] of [
     assert.ok(prose.split(/\r?\n/).includes(`## ${heading}`), `${readme} is missing its ${heading} heading`);
   });
 }
+
+test("checks local Markdown destinations when quoted titles contain punctuation", (t) => {
+  const { root, check } = createFixture(t);
+  const targets = [
+    ['first.md', '"Reader\'s guide"'],
+    ['<second guide.md>', "'The \"new\" guide'"],
+    ['third.md', String.raw`"Choose \"Preview\""`],
+    ['fourth.md', String.raw`'Reader\'s guide'`],
+  ];
+  const names = targets.map(([destination]) => destination.replace(/^<|>$/g, ""));
+  writeFileSync(join(root, "README.md"), targets.map(([path, title]) => `[Guide](${path} ${title})`).join("\n"));
+  const invalid = check();
+  assert.equal(invalid.status, 1, invalid.stdout);
+  assert.deepEqual(invalid.stderr.trim().split(/\r?\n/),
+    names.map((name) => `README.md: missing local link target ${name}`));
+  for (const name of names) writeFileSync(join(root, name), "# Guide\n");
+  const valid = check();
+  assert.equal(valid.status, 0, valid.stderr);
+});
