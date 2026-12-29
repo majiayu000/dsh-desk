@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import { resolveReviewedOperation } from '../src/plugin-review.ts'
 import type { PluginInspection } from '../src/plugins.ts'
 
@@ -51,4 +53,17 @@ test('non-registry sources and incomplete metadata keep the typed operand', () =
     resolveReviewedOperation('update', 'example-plugin', inspection({ version: null })),
     { action: 'update', operand: 'example-plugin' },
   )
+})
+
+test('plugin candidate verification requires a fixed Harness version', () => {
+  const gate = fileURLToPath(new URL('../plugin-verification/check-harness-version.mjs', import.meta.url))
+  for (const version of ['1.2.3', '0.2.1-rc.5', '1.2.3-rc.1+build.001']) {
+    const result = spawnSync(process.execPath, [gate, version], { encoding: 'utf8' })
+    assert.equal(result.status, 0, result.stderr)
+  }
+  for (const version of ['', 'latest', 'next', '^0.2.1', '~0.2.1', '0.2.x', '1.2', '1.2.3 || 2.0.0', '01.2.3', '1.2.3-01']) {
+    const result = spawnSync(process.execPath, [gate, version], { encoding: 'utf8' })
+    assert.equal(result.status, 1, version)
+    assert.match(result.stderr, /harness-version must be an exact SemVer/u)
+  }
 })
