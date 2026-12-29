@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { waitForPairingResponse } from '../scripts/lib/companion-pairing.mjs'
 import {
   createDeviceIdentity,
   decodePairingFragment,
@@ -93,4 +94,38 @@ test('tampering, replay, expiry, and extra plaintext fields fail closed', async 
     senderDeviceId: desktop.deviceId,
     sequence: 9,
   }, now), /not allowed/u)
+})
+
+for (const phase of ['headers', 'body', 'retry delay'] as const) {
+  test(`pairing expiry interrupts a stall during ${phase}`, async (t) => {
+    const controller = new AbortController()
+    t.mock.method(Date, 'now', () => now)
+    t.mock.method(AbortSignal, 'timeout', (ms: number) => {
+      assert.equal(ms, 120_000)
+      return controller.signal
+    })
+    const waitForAbort = (signal: AbortSignal) => new Promise((_, reject) => {
+      assert.equal(signal, controller.signal)
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+      queueMicrotask(() => controller.abort())
+    })
+    await assert.rejects(waitForPairingResponse(now + 120_000, (signal: AbortSignal) => {
+      if (phase === 'headers') return waitForAbort(signal)
+      if (phase === 'body') return { status: 200, json: () => waitForAbort(signal) }
+      setImmediate(() => controller.abort())
+      return { status: 204 }
+    }), /Pairing expired/)
+  })
+}
+
+test('only accepts a pairing body read before the absolute expiry', async (t) => {
+  let wall = now
+  const expiresAt = now + 120_000
+  t.mock.method(Date, 'now', () => wall)
+  const device = { deviceId: 'demo-device' }
+  assert.equal(await waitForPairingResponse(expiresAt, () => ({ status: 200, json: () => device })), device)
+  await assert.rejects(waitForPairingResponse(expiresAt, () => ({ status: 503 })), /Pairing poll failed with 503/)
+  await assert.rejects(waitForPairingResponse(expiresAt, () => ({
+    status: 200, json: () => { wall = expiresAt; return device },
+  })), /Pairing expired/)
 })
