@@ -24,6 +24,8 @@ async function openLauncher(t, { listenFailures = 0 } = {}) {
   const nodes = new Map()
   const calls = []
   const response = Promise.withResolvers()
+  const retryResponse = Promise.withResolvers()
+  let reads = 0
   const body = { dataset: {} }
   let publish
   globalThis.document = {
@@ -50,7 +52,7 @@ async function openLauncher(t, { listenFailures = 0 } = {}) {
       calls.push(name)
       if (name === 'restart_runtime') return Promise.resolve()
       assert.equal(name, 'get_runtime_status')
-      return response.promise
+      return reads++ === 0 ? response.promise : retryResponse.promise
     },
   }
   t.after(() => {
@@ -59,7 +61,7 @@ async function openLauncher(t, { listenFailures = 0 } = {}) {
   })
   await import('../src/main.ts?launcher=' + ++page)
   await nextTurn()
-  return { body, nodes, publish: (payload) => publish(payload), response, calls }
+  return { body, nodes, publish: (payload) => publish(payload), response, retryResponse, calls }
 }
 
 const starting = { phase: 'starting', message: 'Starting fixture', errorCode: null, url: null }
@@ -121,6 +123,37 @@ test('a failed status subscription offers reconnection before any runtime restar
 
   publish(failed)
   assert.equal(body.dataset.phase, 'failed')
+  assert.equal(retry.textContent, '重新启动')
+  await retry.click()
+  assert.equal(calls.at(-1), 'restart_runtime')
+})
+
+test('retrying a failed status read neither restarts the runtime nor adds a listener', async (t) => {
+  const { body, nodes, response, retryResponse, calls } = await openLauncher(t)
+  response.reject(new Error('cannot read'))
+  await nextTurn()
+  const retry = nodes.get('#retry')
+  const click = retry.click()
+  assert.deepEqual(calls, ['listen', 'get_runtime_status', 'get_runtime_status'])
+  assert.equal(retry.textContent, '重新读取状态')
+  retryResponse.resolve(starting)
+  await click
+  assert.equal(body.dataset.phase, 'starting')
+  assert.equal(nodes.get('#actions').hidden, true)
+})
+
+test('a real runtime failure supersedes pending read recovery and allows explicit restart', async (t) => {
+  const { body, nodes, publish, response, retryResponse, calls } = await openLauncher(t)
+  response.reject(new Error('cannot read'))
+  await nextTurn()
+  const retry = nodes.get('#retry')
+  const click = retry.click()
+  assert.deepEqual(calls, ['listen', 'get_runtime_status', 'get_runtime_status'])
+  publish(failed)
+  retryResponse.reject(new Error('late read failure'))
+  await click
+  assert.equal(body.dataset.phase, 'failed')
+  assert.equal(nodes.get('#status-detail').textContent, 'fixture: Fixture failure')
   assert.equal(retry.textContent, '重新启动')
   await retry.click()
   assert.equal(calls.at(-1), 'restart_runtime')

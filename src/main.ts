@@ -20,8 +20,11 @@ const retry = document.querySelector<HTMLButtonElement>('#retry')!
 const logs = document.querySelector<HTMLButtonElement>('#logs')!
 
 let reconnectOnRetry = false
+let subscribed = false
+let revision = 0
 
-function render(status: RuntimeStatus): void {
+function render(status: RuntimeStatus, retryStatus = false): void {
+  reconnectOnRetry = retryStatus
   document.body.dataset.phase = status.phase
   dot.dataset.phase = status.phase
 
@@ -31,7 +34,7 @@ function render(status: RuntimeStatus): void {
     ready: ['运行环境已就绪', '正在打开工作界面…'],
     stopping: ['正在安全退出', '正在保存会话并关闭后台进程。'],
     failed: [
-      reconnectOnRetry ? '无法连接运行状态' : 'DeepSeek Harness 启动失败',
+      reconnectOnRetry ? (subscribed ? '无法读取运行状态' : '无法连接运行状态') : 'DeepSeek Harness 启动失败',
       status.errorCode
         ? `${status.errorCode}: ${status.message ?? '请打开诊断目录查看详细日志。'}`
         : status.message ?? '请打开诊断目录查看详细日志。',
@@ -40,7 +43,7 @@ function render(status: RuntimeStatus): void {
 
   ;[label.textContent, detail.textContent] = copy[status.phase]
   progress.hidden = status.phase !== 'starting' && status.phase !== 'stopping'
-  retry.textContent = reconnectOnRetry ? '重新连接' : '重新启动'
+  retry.textContent = reconnectOnRetry ? (subscribed ? '重新读取状态' : '重新连接') : '重新启动'
   actions.hidden = status.phase !== 'failed' && status.phase !== 'stopped'
 }
 
@@ -62,22 +65,21 @@ function renderIpcFailure(error: unknown): void {
     url: null,
     errorCode: 'desktop-ipc-failed',
     message: error instanceof Error ? error.message : String(error),
-  })
+  }, true)
 }
 
 async function initialize(): Promise<void> {
-  let revision = 0
-  reconnectOnRetry = false
-  try {
-    await listen<RuntimeStatus>('runtime-status', ({ payload }) => {
-      revision++
-      render(payload)
-    })
-  } catch (error) {
-    // No subscription exists yet. Reconnect the launcher without restarting the runtime.
-    reconnectOnRetry = true
-    renderIpcFailure(error)
-    return
+  if (!subscribed) {
+    try {
+      await listen<RuntimeStatus>('runtime-status', ({ payload }) => {
+        revision++
+        render(payload)
+      })
+      subscribed = true
+    } catch (error) {
+      renderIpcFailure(error)
+      return
+    }
   }
 
   // An event received while the initial read is pending supersedes its reply.
