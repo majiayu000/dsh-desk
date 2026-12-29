@@ -51,8 +51,10 @@ if (missing.length > 0) {
 }
 
 if (platform === "windows") {
-  const hasCertificate = Boolean(process.env.WINDOWS_CERTIFICATE);
-  const hasPassword = Boolean(process.env.WINDOWS_CERTIFICATE_PASSWORD);
+  // Match the release workflow's PowerShell IsNullOrWhiteSpace checks.
+  const configured = (value) => /\P{White_Space}/u.test(value ?? "");
+  const hasCertificate = configured(process.env.WINDOWS_CERTIFICATE);
+  const hasPassword = configured(process.env.WINDOWS_CERTIFICATE_PASSWORD);
   if (hasCertificate !== hasPassword) {
     throw new Error(
       "windows release is blocked: WINDOWS_CERTIFICATE and WINDOWS_CERTIFICATE_PASSWORD must be provided together",
