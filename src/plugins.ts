@@ -389,9 +389,8 @@ async function loadPlugins(): Promise<void> {
       list.append(empty)
     }
   } catch (error) {
-    count.textContent = '读取失败'
+    count.textContent = `读取插件列表失败：${String(error)}`
     list.replaceChildren()
-    showOperation('读取插件列表', '失败', String(error))
   } finally {
     refresh.disabled = false
   }

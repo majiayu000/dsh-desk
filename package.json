@@ -37,7 +37,7 @@
     "test:plugin-parity": "node scripts/test-plugin-parity.mjs",
     "test:plugin-template": "node scripts/test-plugin-template.mjs",
     "test:plugin-catalog": "node scripts/test-plugin-catalog.mjs",
-    "test:plugin-review": "node --experimental-strip-types --test tests/plugin-review.test.ts",
+    "test:plugin-review": "node --experimental-strip-types --test tests/plugin-review.test.ts tests/plugin-list-outcomes.test.mjs",
     "test:plugin-source": "node --experimental-strip-types --test tests/plugin-source.test.ts",
     "test:cross-device": "node --experimental-strip-types --test tests/cross-device-protocol.test.ts tests/cross-device-feed.test.ts tests/relay.test.mjs tests/companion-cache.test.mjs tests/companion-freshness.test.mjs",
     "test:updater-contract": "node --experimental-strip-types --test tests/update-status.test.mjs && node scripts/test-updater-contract.mjs && node scripts/test-release-env.mjs && node scripts/test-update-manifest-validator.mjs && node scripts/test-release-artifacts.mjs",
