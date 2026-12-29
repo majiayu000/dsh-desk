@@ -35,6 +35,17 @@ body:
       label: 已验证 DSH 版本
     validations:
       required: true
+  - type: textarea
+    id: platforms
+    attributes:
+      label: 支持的平台与实际验证结果
+      description: 请分别说明 macOS、Windows、Linux 的支持情况；已验证的平台注明系统与架构，未验证或不支持请明确标注。
+      placeholder: |
+        macOS：未验证
+        Windows：未验证
+        Linux：Ubuntu 24.04 x64 已通过（运行链接）
+    validations:
+      required: true
   - type: input
     id: candidate-run
     attributes:
