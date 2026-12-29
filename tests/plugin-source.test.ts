@@ -103,3 +103,17 @@ test('shell path decoding respects literal backslashes, word boundaries and othe
   }
   assert.equal(clipboardPluginSource('dsh plugin add "./My Plugin" next'), './My Plugin')
 })
+
+test('file: followed by a quoted local path is a single copied operand', () => {
+  for (const [token, operand] of [
+    ['file:"/Users/Alice Smith/Plugin"', 'file:/Users/Alice Smith/Plugin'],
+    ["file:'./Local Plugin'", 'file:./Local Plugin'],
+    ["file:'./trailing space '", 'file:./trailing space '],
+    [String.raw`file:"C:\Local Plugins\Demo"`, String.raw`file:C:\Local Plugins\Demo`],
+  ]) {
+    const command = 'dsh plugin --profile web add ' + token + ' next'
+    assert.deepEqual(parsePluginInstallInput(command), { operand, fromCommand: true })
+    assert.equal(clipboardPluginSource(command), operand)
+    assert.deepEqual(parsePluginInstallInput(token), { operand: token, fromCommand: false })
+  }
+})

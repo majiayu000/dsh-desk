@@ -17,11 +17,15 @@ function parseAddOperand(rest: string): string | null {
   const value = rest.trimStart()
   if (!value) return null
 
-  const quote = value[0]
+  // The shell passes file:"/path with spaces" as one operand, just like "file:/path with spaces".
+  const prefix = /^file:(?=["'])/i.exec(value)?.[0] ?? ''
+  const quote = value[prefix.length]
   if (quote === "'" || quote === '"' || quote === '`') {
-    const end = value.indexOf(quote, 1)
-    const inner = (end === -1 ? value.slice(1) : value.slice(1, end)).trim()
-    return inner.length > 0 ? inner : null
+    const start = prefix.length + 1
+    const end = value.indexOf(quote, start)
+    const quoted = value.slice(start, end === -1 ? undefined : end)
+    const inner = prefix ? quoted : quoted.trim()
+    return inner.length > 0 ? prefix + inner : null
   }
 
   // Only shell-style local paths opt into backslash quoting. Windows drive and
