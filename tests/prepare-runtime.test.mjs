@@ -31,7 +31,7 @@ test("offline runtime preparation leaves the previous bundle usable on validatio
       mkdirSync(dirname(path), { recursive: true });
       writeFileSync(path, content);
     };
-    write("@deepseek-ai/dsh/lib/bin.js", "console.log(" + JSON.stringify(process.env.FIXTURE_HARNESS) + ")");
+    write("@deepseek-ai/dsh/lib/bin.js", "console.log(process.argv[2] === '--version' ? " + JSON.stringify(process.env.FIXTURE_HARNESS_VERSION) + " : " + JSON.stringify(process.env.FIXTURE_HARNESS) + ")");
     write("pnpm/bin/pnpm.mjs", "console.log(" + JSON.stringify(process.env.FIXTURE_PNPM_VERSION) + ")");
     if (process.platform !== "win32") {
       symlinkSync("bin.js", join(modules, "@deepseek-ai/dsh/lib/alias.js"));
@@ -41,9 +41,9 @@ test("offline runtime preparation leaves the previous bundle usable on validatio
   const runtime = join(root, "resources", "runtime");
   mkdirSync(runtime, { recursive: true });
   write(join(runtime, ".gitkeep"), "keep");
-  const run = (harness, version) => spawnSync(process.execPath, [script], {
+  const run = (harness, version, harnessVersion = "1.2.3") => spawnSync(process.execPath, [script], {
     cwd: root,
-    env: { ...process.env, npm_execpath: fakePnpm, FIXTURE_HARNESS: harness, FIXTURE_PNPM_VERSION: version },
+    env: { ...process.env, npm_execpath: fakePnpm, FIXTURE_HARNESS: harness, FIXTURE_PNPM_VERSION: version, FIXTURE_HARNESS_VERSION: harnessVersion },
     encoding: "utf8",
     timeout: 60_000,
   });
@@ -68,6 +68,13 @@ test("offline runtime preparation leaves the previous bundle usable on validatio
   const before = files.map((path) => readFileSync(path, "utf8"));
   const originalFiles = readdirSync(runtime).sort();
   const link = process.platform === "win32" ? null : readlinkSync(aliasEntry);
+
+  const wrongHarness = run("wrong harness", pin, "1.2.2");
+  assert.notEqual(wrongHarness.status, 0, "prepare:runtime must reject a mismatched Harness");
+  assert.match(wrongHarness.stderr, /Bundled Harness reported 1\.2\.2, package\.json pins 1\.2\.3/);
+  assert.equal(execute(harnessEntry), "previous");
+  assert.deepEqual(files.map((path) => readFileSync(path, "utf8")), before);
+  assert.deepEqual(readdirSync(dirname(runtime)), ["runtime"]);
 
   const invalid = run("failed replacement", "0.0.0");
   assert.notEqual(invalid.status, 0);
