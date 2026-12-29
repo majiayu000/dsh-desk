@@ -133,8 +133,8 @@ async function loadRadar() {
   const ciRun = results[1].status === "fulfilled" ? results[1].value : null;
   const packageData = results[2].status === "fulfilled" ? results[2].value : null;
   const [runJobs, runPin] = await Promise.all([
-    compatibilityRun
-      ? fetchJson(`${apiRoot}/actions/runs/${compatibilityRun.id}/jobs?per_page=100`).catch(() => null)
+    Number.isSafeInteger(compatibilityRun?.run_attempt) && compatibilityRun.run_attempt > 0
+      ? fetchJson(`${apiRoot}/actions/runs/${compatibilityRun.id}/attempts/${compatibilityRun.run_attempt}/jobs?per_page=100`).catch(() => null)
       : null,
     compatibilityPin(compatibilityRun),
   ]);
