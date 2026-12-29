@@ -1,16 +1,15 @@
 import {
-  closeSync,
   existsSync,
   mkdtempSync,
-  openSync,
   readdirSync,
   readFileSync,
-  readSync,
   rmSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
+
+import { isMachO } from "./lib/macho.mjs";
 
 const command = process.argv[2];
 const projectRoot = resolve(import.meta.dirname, "..");
@@ -20,16 +19,6 @@ const bundleRoot = join(projectRoot, "src-tauri", "target", "release", "bundle")
 const appPath = join(bundleRoot, "macos", "DSH Desk.app");
 const architecture = process.arch === "arm64" ? "aarch64" : process.arch;
 const dmgPath = join(bundleRoot, "dmg", `DSH Desk_${packageJson.version}_${architecture}.dmg`);
-const machOMagicValues = new Set([
-  0xfeedface,
-  0xfeedfacf,
-  0xcefaedfe,
-  0xcffaedfe,
-  0xcafebabe,
-  0xcafebabf,
-  0xbebafeca,
-  0xbfbafeca,
-]);
 
 if (process.platform !== "darwin") {
   throw new Error("macOS release signing and verification must run on macOS");
@@ -68,17 +57,6 @@ function collectNativeCodeCandidates(root) {
     if (entry.isFile()) candidates.push(entryPath);
   }
   return candidates;
-}
-
-function isMachO(filePath) {
-  const descriptor = openSync(filePath, "r");
-  try {
-    const magic = Buffer.allocUnsafe(4);
-    if (readSync(descriptor, magic, 0, magic.length, 0) !== magic.length) return false;
-    return machOMagicValues.has(magic.readUInt32BE(0));
-  } finally {
-    closeSync(descriptor);
-  }
 }
 
 function codeSigningAuthority(filePath) {
