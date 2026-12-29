@@ -284,20 +284,32 @@ autoDownload.addEventListener('change', async () => {
   }
 })
 
+let retrySubscription: number | null = null
+
 async function initialize(): Promise<void> {
-  const stopListening = await listen('update-status', () => {
-    void refreshStatus().catch((error) => console.error('failed to refresh update status', error))
-  })
-  if (disposed) {
-    stopListening()
-    return
+  try {
+    const stopListening = await listen('update-status', () => {
+      void refreshStatus().catch((error) => console.error('failed to refresh update status', error))
+    })
+    if (disposed) {
+      stopListening()
+      return
+    }
+    unlistenStatus = stopListening
+  } catch (error) {
+    if (disposed) return
+    console.error('failed to subscribe to update status', error)
+    retrySubscription = window.setTimeout(() => {
+      retrySubscription = null
+      void initialize()
+    }, 2000)
   }
-  unlistenStatus = stopListening
-  await refreshStatus()
+  await refreshStatus().catch((error) => console.error('failed to refresh update status', error))
 }
 
 window.addEventListener('pagehide', () => {
   disposed = true
+  if (retrySubscription !== null) window.clearTimeout(retrySubscription)
   unlistenStatus?.()
   unlistenStatus = null
 }, { once: true })
