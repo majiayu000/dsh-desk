@@ -36,6 +36,7 @@ export XDG_CACHE_HOME="$scratch/cache"
 xvfb-run -a dbus-run-session -- bash -euo pipefail -c '
   app_dir=$1
   log=$2
+  source "$3"
   "$app_dir/AppRun" >"$log" 2>&1 &
   app_pid=$!
   cleanup() {
@@ -50,7 +51,7 @@ xvfb-run -a dbus-run-session -- bash -euo pipefail -c '
       echo "AppImage exited before the startup check completed" >&2
       exit 1
     fi
-    if (( second >= 15 )) && xwininfo -root -tree | grep "DSH Desk" >/dev/null; then
+    if (( second >= 15 )) && has_viewable_desk_window; then
       echo "AppImage window is visible and the application is still running"
       exit 0
     fi
@@ -59,4 +60,4 @@ xvfb-run -a dbus-run-session -- bash -euo pipefail -c '
   cat "$log" >&2
   echo "AppImage did not show a DSH Desk window within 30 seconds" >&2
   exit 1
-' _ "$scratch/app" "$scratch/app.log"
+' _ "$scratch/app" "$scratch/app.log" "$(dirname -- "${BASH_SOURCE[0]}")/lib/appimage-window.sh"
