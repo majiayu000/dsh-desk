@@ -10,10 +10,10 @@ const target = join(root, "generated-plugin");
 
 const packageName = "@dsh-desk/dsh-plugin-example";
 
-function scaffold(directory, name) {
+function scaffold(directory, name, ...extra) {
   const result = spawnSync(
     process.execPath,
-    [resolve(projectRoot, "scripts/create-plugin.mjs"), directory, name],
+    [resolve(projectRoot, "scripts/create-plugin.mjs"), directory, name, ...extra],
     { cwd: projectRoot, encoding: "utf8" },
   );
   if (result.error) throw result.error;
@@ -21,6 +21,13 @@ function scaffold(directory, name) {
 }
 
 try {
+  for (const extra of ["@scope/intended-plugin", "--dry-run", ""]) {
+    const directory = join(root, "unexpected-argument");
+    const rejected = scaffold(directory, "plugin", extra);
+    assert.notEqual(rejected.status, 0, "unexpected operands must not scaffold a project");
+    assert.match(rejected.stderr, /Usage: pnpm create:plugin/);
+    assert.equal(existsSync(directory), false, "argument errors must leave the target untouched");
+  }
   const scopedLimit = "@scope/" + "x".repeat(207);
   for (const name of ["node_modules", "favicon.ico", "x".repeat(215), scopedLimit + "x"]) {
     const directory = join(root, "invalid");
