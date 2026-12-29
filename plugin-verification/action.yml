@@ -12,7 +12,7 @@ inputs:
     default: .
     required: false
   harness-version:
-    description: Exact @deepseek-ai/dsh version to verify.
+    description: Exact @deepseek-ai/dsh version to verify (bare SemVer, no ranges or dist-tags).
     default: 0.2.1-rc.5
     required: false
 
@@ -39,6 +39,7 @@ runs:
         HARNESS_VERSION: ${{ inputs.harness-version }}
       run: |
         set -euo pipefail
+        node "$GITHUB_ACTION_PATH/check-harness-version.mjs" "$HARNESS_VERSION"
         case "$PLUGIN_PATH" in
           /*|../*|*/../*) echo "plugin-path must stay inside the checked-out repository" >&2; exit 1 ;;
         esac
