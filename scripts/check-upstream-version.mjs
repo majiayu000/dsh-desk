@@ -1,10 +1,15 @@
 import { appendFileSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import semver from "semver";
+
+function isExactVersion(value) {
+  return typeof value === "string" && /^\d/u.test(value) && value.trim() === value && semver.valid(value) !== null;
+}
 
 const projectRoot = resolve(import.meta.dirname, "..");
 const packageJson = JSON.parse(readFileSync(resolve(projectRoot, "package.json"), "utf8"));
 const pinned = packageJson.dependencies["@deepseek-ai/dsh"];
-if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(pinned)) {
+if (!isExactVersion(pinned)) {
   throw new Error(`@deepseek-ai/dsh must be an exact version, got ${pinned}`);
 }
 
@@ -15,8 +20,8 @@ const response = await fetch("https://registry.npmjs.org/@deepseek-ai%2Fdsh/late
 if (!response.ok) throw new Error(`npm registry returned HTTP ${response.status}`);
 const metadata = await response.json();
 const latest = metadata.version;
-if (typeof latest !== "string" || latest.length === 0) {
-  throw new Error("npm registry response did not include a latest version");
+if (!isExactVersion(latest)) {
+  throw new Error("npm registry response did not include an exact latest version");
 }
 
 const report = { pinned, latest, drift: pinned !== latest };
