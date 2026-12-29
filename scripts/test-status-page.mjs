@@ -157,6 +157,7 @@ async function renderScenario(name, lang, fetchImplementation) {
 
 const compatibilityRun = {
   id: 101,
+  run_attempt: 1,
   head_sha: "1".repeat(40),
   status: "completed",
   conclusion: "success",
@@ -186,7 +187,7 @@ const successfulJobs = [
 function successfulFetch(url) {
   if (url.includes("compatibility.yml/runs")) return jsonResponse({ workflow_runs: [compatibilityRun] });
   if (url.includes("ci.yml/runs")) return jsonResponse({ workflow_runs: [ciRun] });
-  if (url.includes("/actions/runs/101/jobs")) return jsonResponse({ jobs: successfulJobs });
+  if (url.includes("/actions/runs/101/attempts/1/jobs")) return jsonResponse({ jobs: successfulJobs });
   if (url.endsWith("/main/package.json") || url.endsWith(`/${compatibilityRun.head_sha}/package.json`)) {
     return jsonResponse({ version: "0.1.0-test", dependencies: { "@deepseek-ai/dsh": "0.1.0-rc.test" } });
   }
@@ -266,6 +267,21 @@ for (const lang of ["en", "zh-CN"]) {
     }
   }
 
+  // A rerun can start between reading the workflow record and fetching its jobs.
+  const attempt = await renderScenario(`rerun-jobs-${lang}`, lang, (url) => {
+    if (url.includes("compatibility.yml/runs")) {
+      return jsonResponse({ workflow_runs: [{ ...compatibilityRun, ...failed, run_attempt: 2 }] });
+    }
+    if (url.includes("/attempts/2/jobs?")) {
+      return jsonResponse({ jobs: successfulJobs.map((job, i) => i === 0
+        ? { ...job, ...failed, html_url: "https://example.test/attempt-2/macos" } : job) });
+    }
+    if (url.includes("/jobs?")) return jsonResponse({ jobs: successfulJobs });
+    return successfulFetch(url);
+  });
+  assert.equal(attempt.platforms.macos.dataset.state, "blocked");
+  assert.equal(attempt.platforms.macos.querySelector("a").href, "https://example.test/attempt-2/macos");
+
   const skipped = await renderScenario(`skipped-${lang}`, lang, (url) => {
     if (url.includes("/jobs?")) {
       return jsonResponse({ jobs: successfulJobs.map((job, i) =>
@@ -301,7 +317,7 @@ for (const lang of ["en", "zh-CN"]) {
 // Advance a synthetic clock so the suite never has to wait eight real seconds.
 for (const [lang, stalled, afterHeaders] of [
   ["en", "/main/package.json", true],
-  ["zh-CN", "/actions/runs/101/jobs", false],
+  ["zh-CN", "/actions/runs/101/attempts/1/jobs", false],
   ["en", "compatibility.yml/runs", false],
 ]) {
   mock.timers.enable({ apis: ["setTimeout"] });
@@ -392,7 +408,7 @@ assert.equal(missingChinese.updated.textContent, "尚未报告");
 assert.ok(!missingChinese.updated.textContent.includes("Not yet"));
 
 const failedJobs = await renderScenario("failed-jobs", "en", (url) => {
-  if (url.includes("/actions/runs/101/jobs")) return jsonResponse({}, 503);
+  if (url.includes("/actions/runs/101/attempts/1/jobs")) return jsonResponse({}, 503);
   return successfulFetch(url);
 });
 assert.equal(failedJobs.overall.dataset.state, "verified");
