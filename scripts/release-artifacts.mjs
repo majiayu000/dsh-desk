@@ -4,7 +4,10 @@ const [command, ...args] = process.argv.slice(2);
 
 if (command === "stage") {
   const [platform, bundleRoot, outputDirectory, artifact, version] = args;
-  if (!platform || !bundleRoot || !outputDirectory) {
+  const validArtifact = artifact === undefined
+    || (platform === "macos" ? ["macos-arm64", "macos-x64"].includes(artifact) : artifact === platform);
+  if (!platform || !bundleRoot || !outputDirectory || args.length > 5
+    || !validArtifact || (version !== undefined && (!version || version.startsWith("-")))) {
     throw new Error(
       "Usage: node scripts/release-artifacts.mjs stage <macos|windows|linux> <bundle-root> <output-directory> [artifact] [version]",
     );
@@ -18,7 +21,7 @@ if (command === "stage") {
   console.log(`Staged ${staged.length} ${platform} release artifacts.`);
 } else if (command === "manifest") {
   const [artifactDirectory, version, tag] = args;
-  if (!artifactDirectory || !version || !tag) {
+  if (args.length !== 3 || !artifactDirectory || !version || !tag) {
     throw new Error(
       "Usage: node scripts/release-artifacts.mjs manifest <artifact-directory> <version> <tag>",
     );
