@@ -21,8 +21,11 @@ const entry = runtimeRoot
 const toolBin = runtimeRoot
   ? join(runtimeRoot, "tools/bin")
   : join(projectRoot, "node_modules/.bin");
-const home = mkdtempSync(join(tmpdir(), "dsh-desk-contract-"));
 const timeoutMs = Number(process.env.DSH_CONTRACT_TIMEOUT_MS ?? 45_000);
+if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2_147_483_647) {
+  fail("DSH_CONTRACT_TIMEOUT_MS must be an integer from 1 to 2147483647");
+}
+const home = mkdtempSync(join(tmpdir(), "dsh-desk-contract-"));
 
 function fail(message) {
   throw new Error(`Harness contract failed: ${message}`);
@@ -54,6 +57,8 @@ function verifyVersion() {
   const result = spawnSync(node, [entry, "--version"], {
     cwd: projectRoot,
     encoding: "utf8",
+    timeout: timeoutMs,
+    killSignal: "SIGKILL",
     env: {
       ...process.env,
       DSH_HOME: home,
@@ -61,6 +66,7 @@ function verifyVersion() {
       NO_COLOR: "1",
     },
   });
+  if (result.error?.code === "ETIMEDOUT") fail(`--version did not finish in ${timeoutMs}ms`);
   if (result.error) fail(result.error.message);
   if (result.status !== 0) fail(`--version exited ${result.status}: ${result.stderr}`);
   const actualVersion = result.stdout.trim();
