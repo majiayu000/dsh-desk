@@ -13,20 +13,22 @@ DSH Desk 的边界是桌面生命周期、runtime 分发、更新、诊断、安
 
 ## 本地验证
 
+从仓库根目录运行。安装后，以下命令直接调用仓库锁定的 pnpm，无需全局安装。
+
 ```sh
 npx --yes pnpm@12.3.4 install
-pnpm check
-pnpm test:rust
-pnpm test:harness-contract
-pnpm test:plugin-template
+./node_modules/.bin/pnpm check
+./node_modules/.bin/pnpm test:rust
+./node_modules/.bin/pnpm test:harness-contract
+./node_modules/.bin/pnpm test:plugin-template
 ```
 
 打包 runtime 和 parity 测试要求 Node 24：
 
 ```sh
-pnpm prepare:runtime
-pnpm test:packaged-runtime
-pnpm test:plugin-parity
+./node_modules/.bin/pnpm prepare:runtime
+./node_modules/.bin/pnpm test:packaged-runtime
+./node_modules/.bin/pnpm test:plugin-parity
 ```
 
 ## PR 要求
@@ -41,5 +43,5 @@ pnpm test:plugin-parity
 插件作者可以从 [`templates/dsh-plugin`](templates/dsh-plugin) 开始，或运行：
 
 ```sh
-pnpm create:plugin ./my-plugin @your-scope/my-plugin
+./node_modules/.bin/pnpm create:plugin ./my-plugin @your-scope/my-plugin
 ```
