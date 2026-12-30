@@ -9,7 +9,7 @@ import {
 } from '../src/cross-device/protocol.ts'
 
 const relayUrl = (process.env.DSH_RELAY_URL ?? 'http://127.0.0.1:8787').replace(/\/$/u, '')
-const companionUrl = process.env.DSH_COMPANION_URL ?? 'http://localhost:1420/companion.html'
+const companionUrl = new URL(process.env.DSH_COMPANION_URL ?? 'http://localhost:1420/companion.html')
 const adminToken = process.env.RELAY_ADMIN_TOKEN
 
 const sleep = (milliseconds: number) => new Promise((resolve) => setTimeout(resolve, milliseconds))
@@ -42,7 +42,8 @@ const offer: PairingOffer = {
 }
 
 console.log('Open this URL on the Companion device within two minutes:')
-console.log(`${companionUrl}#${encodePairingFragment(offer)}`)
+companionUrl.hash = encodePairingFragment(offer)
+console.log(companionUrl.href)
 console.log('Waiting for the one-time device response…')
 
 const pairedDevice = await waitForPairingResponse(Date.parse(offer.expiresAt), (signal: AbortSignal) =>
