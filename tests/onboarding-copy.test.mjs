@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { assertOnboardingCopy } from '../scripts/lib/onboarding-copy.mjs'
+import { dumpWebProfile } from '../scripts/lib/onboarding-composition.mjs'
 
 const formatted = `{
   onboardingTitle: "添加一个 API Key 开始使用",
@@ -50,4 +51,19 @@ test('rejects escaped copy with the wrong character', () => {
 test('does not treat a printed escape as a Unicode character', () => {
   const doubled = escapeChinese(compact).replace('\\u6dfb', '\\\\u6dfb')
   assert.throws(() => assertOnboardingCopy(doubled), /onboardingTitle/)
+})
+
+test('default profile dump preserves CLI arguments, output and failure', () => {
+  const output = dumpWebProfile('-', { input: 'console.log(JSON.stringify(process.argv.slice(2)))' })
+  assert.deepEqual(JSON.parse(output), ['--profile', 'web', '--dump-default-config'])
+  assert.throws(() => dumpWebProfile('-', { input: "console.error('fixture failure'); process.exit(9)" }),
+    /composition exited 9: fixture failure/)
+})
+
+test('a stuck profile dump is terminated instead of passing late', () => {
+  const started = performance.now()
+  const input = "process.on('SIGTERM', () => {}); setTimeout(() => console.log('too late'), 15_000)"
+  assert.throws(() => dumpWebProfile('-', { input }, 150),
+    (error) => error.cause?.code === 'ETIMEDOUT' && /timed out after 150ms/.test(error.message))
+  assert.ok(performance.now() - started < 10_000, 'must not wait for a TERM-resistant child to exit')
 })
