@@ -143,8 +143,11 @@ DSH_DESKTOP_WORKSPACE=/path/to/project npx --yes pnpm@12.3.4 exec tauri dev
 本地验证（Node 24，命令与 [CI 工作流](.github/workflows/ci.yml) 对齐；Linux AppImage 打包与异用户验证在 Linux CI 中执行）：
 
 ```sh
+(
+set -e
 pnpm test:doc-links
 pnpm test:status-page
+pnpm test:release-evidence
 cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
 cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --all-features -- -D warnings
 pnpm check
@@ -153,6 +156,7 @@ pnpm test:updater-contract
 pnpm test:cross-device
 pnpm test:harness-contract
 pnpm test:onboarding-contract
+node --experimental-strip-types --test tests/plugin-catalog-search.test.ts
 pnpm prepare:runtime
 pnpm test:packaged-runtime
 pnpm test:plugin-parity
@@ -160,6 +164,7 @@ pnpm test:plugin-review
 pnpm test:plugin-template
 pnpm test:plugin-source
 pnpm test:plugin-catalog
+)
 ```
 
 创建插件骨架：
