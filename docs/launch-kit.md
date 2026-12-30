@@ -35,7 +35,7 @@ Every launch should link these in this order:
 
 > DeepSeek Harness is powerful, but a desktop app should not ask people to manage Node, npm, ports, and runtime drift.
 >
-> DSH Desk packages the official Harness UI with an exact, private runtime. The runtime page receives no desktop IPC permissions, and every upstream candidate is tested publicly before it can reach users.
+> DSH Desk packages the official Harness UI with an exact, private runtime. The runtime page receives no desktop IPC permissions. Daily public CI checks the pinned version on macOS, Windows, and Linux. A separate Ubuntu job checks the version tagged npm latest at the time of the run.
 >
 > [VERSION] is now available for [VERIFIED PLATFORMS]. Watch the real download-to-first-task run, inspect the compatibility evidence, or try the preview:
 >
@@ -61,7 +61,7 @@ Opening comment:
 
 > DeepSeek Harness 很强，但一个桌面应用不应该再让用户管理 Node、npm、端口和随时漂移的 runtime。
 >
-> DSH Desk 不修改官方 Harness UI，只负责把固定 runtime、桌面生命周期、更新回滚和权限隔离做好。远端 Harness 页面拿不到 Tauri IPC 权限；每个上游候选版本也会先经过公开兼容测试。
+> DSH Desk 不修改官方 Harness UI，只负责把固定 runtime、桌面生命周期、更新回滚和权限隔离做好。远端 Harness 页面拿不到 Tauri IPC 权限。每日公开 CI 在 macOS、Windows 和 Linux 上检查固定版本，另用 Ubuntu 检查运行时 npm latest 指向的版本。
 >
 > [VERSION] 现已支持 [已验证平台]。这里有一条真实的“下载到完成首次任务”录屏，也可以直接检查兼容证据或下载体验：
 >
