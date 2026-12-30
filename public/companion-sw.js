@@ -7,10 +7,12 @@ async function installShell() {
   const [page] = SHELL
   const response = await fetch(page, { cache: 'reload' })
   if (response.status !== 200) throw Error('Could not load the companion shell')
-  await cacheShell(await caches.open(CACHE), page, response, true)
+  const cache = await caches.open(CACHE)
+  await cacheShellAssets(cache, response, true)
+  await cache.put(page, response)
 }
 
-async function cacheShell(cache, request, response, refreshAll = false) {
+async function cacheShellAssets(cache, response, refreshAll = false) {
   const html = await response.clone().text()
   const assets = new Set(SHELL.slice(1))
   for (const tag of html.matchAll(/<(?:script|link)\b[^>]*>/gi)) {
@@ -23,7 +25,30 @@ async function cacheShell(cache, request, response, refreshAll = false) {
   const cached = refreshAll ? [] : await Promise.all(paths.map((path) => cache.match(path)))
   const missing = paths.filter((_, index) => !cached[index])
   if (missing.length) await cache.addAll(missing)
-  await cache.put(request, response)
+}
+
+// Prepare dependencies concurrently. For each cache key, publish only complete
+// shells, in response order: a slow older write must not undo a newer success.
+const shellRefreshes = new Map()
+async function refreshShell(request, response) {
+  const key = request.url
+  const state = shellRefreshes.get(key) ?? { issued: 0, committed: 0, pending: 0, writes: Promise.resolve() }
+  shellRefreshes.set(key, state)
+  const order = ++state.issued
+  state.pending++
+  try {
+    const cache = await caches.open(CACHE)
+    await cacheShellAssets(cache, response)
+    const write = state.writes.then(async () => {
+      if (order <= state.committed) return
+      await cache.put(request, response)
+      state.committed = order
+    })
+    state.writes = write.catch(() => {})
+    await write
+  } finally {
+    if (--state.pending === 0) shellRefreshes.delete(key)
+  }
 }
 
 self.addEventListener('install', (event) => {
@@ -48,9 +73,10 @@ self.addEventListener('fetch', (event) => {
     if (response.status !== 200) return response
     const copy = response.clone()
     // Keep the worker alive through the write without holding up the online response.
-    event.waitUntil(caches.open(CACHE).then((cache) => url.pathname === SHELL[0]
-      ? cacheShell(cache, event.request, copy)
-      : cache.put(event.request, copy)).catch(() => {
+    const write = url.pathname === SHELL[0]
+      ? refreshShell(event.request, copy)
+      : caches.open(CACHE).then((cache) => cache.put(event.request, copy))
+    event.waitUntil(write.catch(() => {
       // Offline storage is best effort (for example, when the cache quota is full).
     }))
     return response
