@@ -57,8 +57,11 @@ Open a [plugin verification request](https://github.com/majiayu000/dsh-desk/issu
 - exact package name, version, source, and repository;
 - file, network, command, and credential requirements;
 - every lifecycle script and why it is necessary;
-- supported platforms and exact Harness version;
-- a link to the passing candidate workflow.
+- the exact Harness version and a separate result for macOS, Windows, and Linux; give the OS and architecture where tested, and mark other platforms untested or unsupported;
+- a link to the passing candidate workflow for the submitted source revision;
+- a separate startup result: start the Web profile with the plugin installed in a fresh `DSH_HOME` and record the platform, Harness version, and whether it started. The candidate action runs `--dump-config` but does not start the Web profile. A green run alone does not satisfy the form's startup checkbox.
+
+Before submitting, check that the plugin README describes its permissions, data flows, and installation scripts, as required by the form. Report the startup outcome without raw logs, credentials, or workspace paths.
 
 A maintainer then checks the same lifecycle against the packaged runtime, inspects the published package metadata and integrity, records known limitations, and adds an exact catalog entry. Verification is version-specific and can be withdrawn after a regression or ownership change.
 
