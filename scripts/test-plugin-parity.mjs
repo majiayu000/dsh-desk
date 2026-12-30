@@ -74,6 +74,15 @@ function normalizeLockfileImporter(value) {
   return lines.join("\n");
 }
 
+function compareComposition(stage) {
+  const args = ["--profile", "web", "--dump-config"];
+  const reference = run(development, referenceHome, args);
+  const desktop = run(packaged, desktopHome, args);
+  if (reference !== desktop) {
+    throw new Error(`composed config after ${stage} differs between original dsh and DSH Desk runtime`);
+  }
+}
+
 function assertEqual(label, left, right) {
   if (left !== right) {
     const leftLines = left.replaceAll("\r\n", "\n").split("\n");
@@ -118,11 +127,7 @@ try {
     normalizeLockfileImporter(profileFile(referenceHome, "pnpm-lock.yaml")),
     normalizeLockfileImporter(profileFile(desktopHome, "pnpm-lock.yaml")),
   );
-  assertEqual(
-    "composed config after add",
-    run(development, referenceHome, ["--profile", "web", "--dump-config"]),
-    run(packaged, desktopHome, ["--profile", "web", "--dump-config"]),
-  );
+  compareComposition("add");
 
   const whyArgs = ["plugin", "--profile", "web", "why", "@dsh-desk/test-plugin"];
   const readWhy = (runtime, home) => run(runtime, home, whyArgs)
@@ -149,6 +154,8 @@ try {
     normalizeLockfileImporter(profileFile(desktopHome, "pnpm-lock.yaml")),
   );
 
+  compareComposition("update");
+
   for (const [runtime, home] of [[development, referenceHome], [packaged, desktopHome]]) {
     run(runtime, home, ["plugin", "--profile", "web", "remove", "@dsh-desk/test-plugin"]);
   }
@@ -162,6 +169,8 @@ try {
     normalizeLockfileImporter(profileFile(referenceHome, "pnpm-lock.yaml")),
     normalizeLockfileImporter(profileFile(desktopHome, "pnpm-lock.yaml")),
   );
+
+  compareComposition("remove");
 
   console.log("Plugin parity verified: add, why, update, dump-config, and remove match original dsh.");
 } finally {
