@@ -124,7 +124,9 @@ sequence
 - `src/cross-device/protocol.ts`：P-256 ECDH、HKDF-SHA-256、AES-256-GCM、短时信封和重放序列；
 - `relay/server.mjs`：内存型参考中继，只接受固定结构密文，读、写和一次性配对 capability 分离；
 - `pnpm test:cross-device`：篡改、重放、过期、明文字段与 capability 越权测试；
-- `pnpm relay:dev` + `pnpm companion:demo`：本地端到端演示，不代表生产部署。
+- 本地端到端演示只展示模拟任务，不代表生产部署。
+
+在源码目录装好项目依赖后，在两个终端分别运行 `pnpm dev`（提供 Companion 页面）和 `pnpm relay:dev`（启动本地中继），保持两个进程运行。两项服务就绪后，在第三个终端运行 `pnpm companion:demo`。默认配置下，请在两分钟内用**同一台电脑**的浏览器打开终端输出的完整配对链接；链接中的 `localhost` 在手机上指向手机自身。
 
 PWA 把 capability 和不可导出的 `CryptoKey` 存在 IndexedDB，不使用 `localStorage`。配对载荷放在 URL fragment 中，浏览器不会把 fragment 发送给 Web 服务器。由于 Phase A 仍是纯 Web 客户端，XSS 仍能以当前页面身份发请求；因此页面使用严格 CSP、零第三方脚本，生产部署还必须配置 HTTPS、精确 CORS、速率限制、持久化 TTL、密钥撤销和安全响应头。
 
