@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { Buffer } from 'node:buffer'
 import test from 'node:test'
 import {
+  assertTaskSnapshot,
   createDeviceIdentity,
   deriveSessionKey,
   encryptTaskSnapshot,
@@ -174,4 +175,20 @@ test('out-of-order delivery is applied in sequence order', async () => {
   assert.equal(result.skipped, 0)
   assert.equal(result.lastSequence, 7)
   assert.equal(tasks.size, 2)
+})
+
+const taskId = 'task-identity-feed00007'
+for (const [field, value] of [
+  ['taskId', [taskId]], ['taskId', 1234567890123456],
+  ['errorCode', ['queue-full']], ['errorCode', 42], ['errorCode', null], ['errorCode', false],
+] as const) {
+  test(`task snapshot rejects non-string ${field}: ${JSON.stringify(value)}`, () => {
+    const payload = JSON.parse(JSON.stringify({ ...snapshot(taskId, 'Fixture'), [field]: value }))
+    assert.throws(() => assertTaskSnapshot(payload), field === 'taskId' ? /taskId/ : /errorCode/)
+  })
+}
+test('task snapshot keeps string IDs and optional string error codes', () => {
+  const valid = snapshot('1234567890123456', 'Fixture')
+  assert.doesNotThrow(() => assertTaskSnapshot(valid))
+  assert.doesNotThrow(() => assertTaskSnapshot({ ...valid, errorCode: 'queue-full' }))
 })

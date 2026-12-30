@@ -177,13 +177,16 @@ export function decodePairingFragment(fragment: string, now = Date.now()): Pairi
 export function assertTaskSnapshot(value: TaskSnapshot): void {
   const allowed = new Set(['taskId', 'alias', 'state', 'stage', 'startedAt', 'elapsedSeconds', 'errorCode'])
   for (const key of Object.keys(value)) if (!allowed.has(key)) throw new Error(`Field is not allowed: ${key}`)
+  if (typeof value.taskId !== 'string') throw new Error('taskId is invalid')
   identifier(value.taskId, 'taskId')
   if (typeof value.alias !== 'string' || value.alias.length < 1 || value.alias.length > 80) throw new Error('Invalid alias')
   if (!['running', 'waiting', 'completed', 'failed'].includes(value.state)) throw new Error('Invalid state')
   if (typeof value.stage !== 'string' || value.stage.length < 1 || value.stage.length > 120) throw new Error('Invalid stage')
   isoTimestamp(value.startedAt, 'startedAt')
   if (!Number.isInteger(value.elapsedSeconds) || value.elapsedSeconds < 0) throw new Error('Invalid elapsedSeconds')
-  if (value.errorCode !== undefined && !/^[a-z0-9-]{1,64}$/u.test(value.errorCode)) throw new Error('Invalid errorCode')
+  if (value.errorCode !== undefined && (typeof value.errorCode !== 'string' || !/^[a-z0-9-]{1,64}$/u.test(value.errorCode))) {
+    throw new Error('Invalid errorCode')
+  }
 }
 
 export class AuthenticatedEnvelopeRejectedError extends Error {
