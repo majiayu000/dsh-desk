@@ -1,0 +1,16 @@
+name: 请求私密联系渠道
+description: 仅在私密安全报告入口不可用时，请维护者提供联系渠道。
+title: "请求私密联系渠道"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **这是公开 Issue。** 如果可以使用[私密安全报告](https://github.com/majiayu000/dsh-desk/security/advisories/new)，请在那里提交。
+        此处只请求联系渠道。请保留预填标题，不要在标题、正文或后续评论中填写事件细节、联系方式、复现步骤、日志或附件。
+  - type: checkboxes
+    id: contact-request
+    attributes:
+      label: 联系请求
+      options:
+        - label: 请维护者提供私密联系渠道。我知道此请求和我的 GitHub 用户名将公开。
+          required: true
