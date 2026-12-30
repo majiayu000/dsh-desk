@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { once } from 'node:events'
-import { fork } from 'node:child_process'
+import { fork, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import {
   assertRelayListenSafe,
@@ -357,4 +357,26 @@ test('relay CLI reports a listen error and exits before serving', async (context
   assert.match(stderr, /EADDRINUSE/u)
   assert.doesNotMatch(stderr, /Unhandled 'error' event/u)
   assert.doesNotMatch(stdout, /listening/u)
+})
+
+test('relay CLI treats blank ports as unset and preserves explicit zero', () => {
+  const cli = fileURLToPath(new URL('../relay/server.mjs', import.meta.url))
+  // Capture the number passed by the real CLI, without opening a socket.
+  const probe = `
+    import { Server } from 'node:net'
+    import { pathToFileURL } from 'node:url'
+    Server.prototype.listen = function (port) { console.log('requested-port=' + port); return this }
+    await import(pathToFileURL(process.argv[1]).href)
+  `
+  for (const [raw, expected] of [[undefined, 8787], ['', 8787], ['  \t', 8787], ['0', 0], ['18787', 18787]]) {
+    const env = { ...process.env, RELAY_HOST: '127.0.0.1', RELAY_ADMIN_TOKEN: '', RELAY_ALLOW_INSECURE: '' }
+    if (raw === undefined) delete env.RELAY_PORT
+    else env.RELAY_PORT = raw
+    const result = spawnSync(process.execPath, ['--input-type=module', '--eval', probe, cli], {
+      env, encoding: 'utf8', timeout: 10_000,
+    })
+    assert.ifError(result.error)
+    assert.equal(result.status, 0, result.stderr)
+    assert.equal(result.stdout.trim(), 'requested-port=' + expected, JSON.stringify(raw))
+  }
 })

@@ -258,7 +258,7 @@ export function createRelayServer({
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const host = process.env.RELAY_HOST ?? '127.0.0.1'
-  const port = Number(process.env.RELAY_PORT ?? 8787)
+  const port = Number(process.env.RELAY_PORT?.trim() || 8787)
   const allowedOrigin = process.env.RELAY_ALLOWED_ORIGIN ?? 'http://localhost:1420'
   const adminToken = process.env.RELAY_ADMIN_TOKEN ?? null
   const allowInsecure = process.env.RELAY_ALLOW_INSECURE === '1'
