@@ -16,17 +16,41 @@ assert(
 
 // macOS starts no second process for a Dock, Finder or Spotlight activation of a
 // running app. It only delivers RunEvent::Reopen, which the plugin never sees.
-const reopen = desktopSource.match(
-  /#\[cfg\(target_os = "macos"\)\]\s*tauri::RunEvent::Reopen \{ \.\. \} => \{([\s\S]*?)\}/u,
-)?.[1]
+const arm = /#\[cfg\(target_os = "macos"\)\]\s*tauri::RunEvent::Reopen \{ \.\. \} => \{/u.exec(desktopSource)
 
 assert(
-  reopen,
+  arm,
   'the macOS run loop must handle RunEvent::Reopen whatever has_visible_windows says: the plugin or update window that keeps the app alive is visible',
 )
+
+// Check the first statement, not a substring in a comment, diagnostic, or
+// conditional block. The helper itself decides whether the main window exists.
+function afterLeadingTrivia(body) {
+  let rest = body.trimStart()
+  while (rest.startsWith('//') || rest.startsWith('/*')) {
+    if (rest.startsWith('//')) {
+      const end = rest.indexOf('\n')
+      if (end === -1) return ''
+      rest = rest.slice(end + 1).trimStart()
+    } else {
+      const delimiters = /\/\*|\*\//gu
+      let depth = 0
+      let end = -1
+      for (const token of rest.matchAll(delimiters)) {
+        depth += token[0] === '/*' ? 1 : -1
+        if (depth === 0) { end = token.index + 2; break }
+      }
+      if (end === -1) return ''
+      rest = rest.slice(end).trimStart()
+    }
+  }
+  return rest
+}
+
+const body = afterLeadingTrivia(desktopSource.slice(arm.index + arm[0].length))
 assert(
-  reopen.includes('window_manager::reopen_closed_harness_window(app)'),
-  'a macOS Dock or Finder reopen must rebuild a closed main window',
+  /^(?:if\s+let\s+Err\(\w+\)\s*=\s*|let\s+_\s*=\s*|match\s+)?window_manager::reopen_closed_harness_window\(app\)\s*(?:;|\{)/u.test(body),
+  'a macOS Dock or Finder reopen must dispatch to the window helper unconditionally',
 )
 
 console.log('Desktop relaunch contracts passed.')
