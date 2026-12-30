@@ -444,16 +444,6 @@ try {
   console.error = originalConsoleError;
 }
 
-console.log(JSON.stringify({
-  signals: [
-    {
-      signal_type: "compatibility_radar_contract",
-      signal: { status: "passed", states: ["verified", "blocked", "checking", "unknown"] },
-      reason: "Status derivation, localized rendering, failure fallbacks, and Pages deployment contract are verified.",
-    },
-  ],
-}, null, 2));
-
 for (const lang of ["en", "zh-CN"]) {
   let catalogRequests = 0;
   const complete = await renderScenario(`catalog-not-needed-${lang}`, lang, (url) => {
@@ -478,3 +468,13 @@ for (const lang of ["en", "zh-CN"]) {
   assert.equal(partial.desktopVersions[0].textContent, "catalog-desktop");
   assert.equal(partial.harnessVersions[0].textContent, "0.1.0-rc.test");
 }
+
+console.log(JSON.stringify({
+  signals: [
+    {
+      signal_type: "compatibility_radar_contract",
+      signal: { status: "passed", states: ["verified", "blocked", "checking", "unknown"] },
+      reason: "Status derivation, localized rendering, failure fallbacks, and Pages deployment contract are verified.",
+    },
+  ],
+}, null, 2));
