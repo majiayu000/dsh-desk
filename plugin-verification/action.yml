@@ -44,9 +44,10 @@ runs:
           /*|../*|*/../*) echo "plugin-path must stay inside the checked-out repository" >&2; exit 1 ;;
         esac
 
-        plugin_path=$(cd "$PLUGIN_PATH" && pwd -P)
+        workspace_path=$(cd -- "$GITHUB_WORKSPACE" && pwd -P)
+        plugin_path=$(cd -- "$workspace_path/$PLUGIN_PATH" && pwd -P)
         case "$plugin_path/" in
-          "$GITHUB_WORKSPACE/"*) ;;
+          "$workspace_path/"*) ;;
           *) echo "plugin-path resolves outside GITHUB_WORKSPACE" >&2; exit 1 ;;
         esac
 
