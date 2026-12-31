@@ -210,7 +210,11 @@ async function poll(): Promise<void> {
   try {
     const response = await fetch(
       `${activeSession.relayUrl}/v1/mailboxes/${activeSession.mailboxId}/messages?after=${activeSession.lastSequence}`,
-      { headers: { Authorization: `Bearer ${activeSession.readToken}` }, cache: 'no-store' },
+      {
+        headers: { Authorization: `Bearer ${activeSession.readToken}` },
+        cache: 'no-store',
+        signal: AbortSignal.timeout(15_000),
+      },
     )
     if (!response.ok) throw new Error(`中继读取失败（${response.status}）`)
     const body = await response.json() as { messages: EncryptedEnvelope[] }

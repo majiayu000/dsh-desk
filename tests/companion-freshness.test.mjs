@@ -411,3 +411,48 @@ test('a failed clear leaves the pairing intact and permits retrying disconnect',
     },
   })
 })
+
+for (const stage of ['headers', 'body']) {
+  test(`a stalled relay ${stage} read times out and the next poll resumes`, async (t) => {
+    const controllers = []
+    const budgets = []
+    t.mock.method(AbortSignal, 'timeout', (milliseconds) => {
+      const controller = new AbortController()
+      controllers.push(controller)
+      budgets.push(milliseconds)
+      return controller.signal
+    })
+    const stalled = Promise.withResolvers()
+    const requests = []
+    const initial = { ...session, lastSequence: 7, lastSnapshotAt: now }
+    const result = await openPage(t, initial, async (url, { signal }) => {
+      requests.push({ cursor: new URL(url).searchParams.get('after'), signal })
+      if (requests.length > 1) return { ok: true, json: async () => ({ messages: [] }) }
+      const wait = () => {
+        stalled.resolve()
+        return new Promise((_, reject) => signal?.addEventListener(
+          'abort', () => reject(signal.reason), { once: true },
+        ))
+      }
+      return stage === 'headers' ? wait() : { ok: true, json: wait }
+    }, {
+      async afterImport() {
+        await stalled.promise
+        assert.ok(requests[0].signal instanceof AbortSignal, 'the stalled request needs a deadline')
+        assert.deepEqual(budgets, [15_000])
+        controllers[0].abort(new Error('Synthetic relay read deadline'))
+      },
+      afterFirstPoll(page) {
+        assert.equal(page.error, 'Synthetic relay read deadline')
+        assert.deepEqual(page.saved, initial)
+        assert.equal(page.scheduledPolls, 1)
+      },
+      additionalPolls: 1,
+    })
+    assert.deepEqual(requests.map(({ cursor }) => cursor), ['7', '7'])
+    assert.deepEqual(budgets, [15_000, 15_000])
+    assert.equal(requests[1].signal.aborted, false)
+    assert.deepEqual(result.saved, initial)
+    assert.equal(result.writes, 0)
+  })
+}
