@@ -239,3 +239,45 @@ for (const page of ['/companion.html', '/companion.html?view=latest']) {
     }
   })
 }
+
+for (const [outcome, expected] of [['complete', 'new'], ['missing asset', 'old'], ['failed put', 'old'], ['other query', 'old']]) {
+  test('an older refresh finishes last after a newer shell: ' + outcome, async () => {
+    const html = name => '<script type="module" src="/assets/' + name + '.js"></script>'
+    const slow = Promise.withResolvers()
+    const started = Promise.withResolvers()
+    let version = 'old'
+    let online = true
+    const { fire, caches } = worker(async () => {
+      if (!online) throw Error('offline')
+      return new Response(html(version))
+    }, async path => {
+      if (path === '/assets/old.js') { started.resolve(); await slow.promise }
+      if (path === '/assets/new.js' && outcome === 'missing asset') return new Response(null, { status: 503 })
+      return new Response(path === '/companion.html' ? html('initial') : 'file:' + path)
+    })
+    await fire('install')
+    const open = caches.open.bind(caches)
+    caches.open = async name => {
+      const cache = await open(name)
+      return { ...cache, async put(request, response) {
+        if (outcome === 'failed put' && await response.clone().text() === html('new')) throw Error('full cache')
+        return cache.put(request, response)
+      } }
+    }
+    const request = path => ({ url: keyOf(path), method: 'GET', mode: 'navigate' })
+    const page = request('/companion.html')
+    const later = outcome === 'other query' ? request('/companion.html?view=latest') : page
+    const oldWrites = [], newWrites = []
+    try {
+      assert.equal(await (await fire('fetch', { request: page }, oldWrites)).text(), html('old'))
+      await started.promise
+      version = 'new'
+      assert.equal(await (await fire('fetch', { request: later }, newWrites)).text(), html('new'))
+      await Promise.all(newWrites)
+    } finally { slow.resolve() }
+    await Promise.all(oldWrites)
+    online = false
+    assert.equal(await (await fire('fetch', { request: page })).text(), html(expected))
+    if (later !== page) assert.equal(await (await fire('fetch', { request: later })).text(), html('new'))
+  })
+}
