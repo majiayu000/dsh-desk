@@ -129,3 +129,33 @@ test('only accepts a pairing body read before the absolute expiry', async (t) =>
     status: 200, json: () => { wall = expiresAt; return device },
   })), /Pairing expired/)
 })
+
+test('demo prints a fresh usable link for Companion URLs copied with fragments', async (t) => {
+  const original = process.env
+  process.env = { ...original, DSH_RELAY_URL: 'https://relay.example.test', RELAY_ADMIN_TOKEN: '' }
+  t.after(() => { process.env = original })
+  const lines: string[] = []
+  let requests = 0
+  t.mock.method(console, 'log', (line: string) => lines.push(line))
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    requests++
+    return url.endsWith('/v1/mailboxes') ? Response.json({
+      mailboxId: 'mailbox-identity-demo', pairingId: 'pairing-identity-demo',
+      readToken: 'r'.repeat(43), pairingToken: 'p'.repeat(43), writeToken: 'w'.repeat(43),
+    }) : new Response(null, { status: 418 }) // Stop at the first poll.
+  })
+  const page = 'https://companion.example.test/sub/companion.html?lang=en'
+  for (const [index, hash] of ['', '#', '#help', '#pair=previous'].entries()) {
+    process.env.DSH_COMPANION_URL = page + hash
+    lines.length = 0
+    await assert.rejects(import(`../scripts/cross-device-demo.ts?link=${index}`), /Pairing poll failed with 418/)
+    const link = new URL(lines.find((line) => line.startsWith(page))!)
+    assert.equal(decodePairingFragment(link.hash).mailboxId, 'mailbox-identity-demo')
+    link.hash = ''
+    assert.equal(link.href, page)
+  }
+  const previousRequests = requests
+  process.env.DSH_COMPANION_URL = 'not a URL'
+  await assert.rejects(import('../scripts/cross-device-demo.ts?link=invalid'), /Invalid URL/)
+  assert.equal(requests, previousRequests, 'reject an unusable destination before allocating a mailbox')
+})
