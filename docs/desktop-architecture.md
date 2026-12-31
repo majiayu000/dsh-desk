@@ -1,7 +1,7 @@
 # DeepSeek Harness Desktop 架构设计
 
-> 状态：设计基线，可开始 P0 技术验证
-> 调研快照：2026-09-17；本仓库锁定 `@deepseek-ai/dsh@0.1.5-rc.3`（npm `latest` 与 `next` 现为 `0.1.7-rc.2`）。构建时必须重新核对并锁定同一份发布物。
+> 本文保留 2026-09-17 的初始设计和验收计划。当时仓库固定 `@deepseek-ai/dsh@0.1.5-rc.3`，调研时观察到的 npm `latest` 与 `next` 均为 `0.1.7-rc.2`。
+> 当前开发版本以 [package.json](../package.json) 为准；已发布版本和下载证据见 [README 的当前下载状态](../README.md#当前下载状态)。
 
 ## 1. 目标
 
@@ -9,9 +9,9 @@
 
 MVP 的用户闭环是：安装应用 → 首次配置模型凭据 → 选择项目目录 → 创建会话 → 执行任务并审批工具 → 退出后安全保存 → 下次恢复。
 
-## 2. 当前证据
+## 2. 初始设计依据
 
-这是一个空工作区，设计依据来自上游公开契约。
+调研时工作区尚为空，以下判断基于当时的上游公开契约。
 
 | 范围 | 证据 | 对桌面版的含义 |
 | --- | --- | --- |
@@ -177,7 +177,9 @@ P0 不包含：tray 常驻、多窗口、自动启动、跨设备同步、内置
 
 ## 9. P0 / P1 / P2 路线图
 
-| 优先级 | 工作 | 主要模块 | 完成定义 | 验证 |
+下表保留设计时拟议的验收命令，其中部分脚本在当前项目中不存在。验证当前检出版本时，按[贡献指南](../CONTRIBUTING.md)准备环境，运行 `pnpm check`、`pnpm test:rust` 和 `pnpm test:harness-contract`；其余可用脚本见 [package.json](../package.json)。这些检查不等同于表中的真机端到端验收。
+
+| 优先级 | 工作 | 主要模块 | 完成定义 | 拟议验证（历史） |
 | --- | --- | --- | --- | --- |
 | P0.1 | runtime packaging spike | `scripts/assemble-runtime.ts`, `resources/runtime` | packaged app 在无全局 Node/npm/pnpm 环境下启动固定 runtime | `pnpm test:packaged-runtime` |
 | P0.2 | supervisor 状态机 | `src-tauri/src/runtime_*` | 启动、ready、崩溃、重试、退出无僵尸进程 | `cargo test runtime_ --manifest-path src-tauri/Cargo.toml` |
@@ -206,4 +208,4 @@ P0 不包含：tray 常驻、多窗口、自动启动、跨设备同步、内置
 
 ## 12. Readiness
 
-当前结论是：**架构设计已足以排序并启动 P0 技术验证，但尚不能声称桌面版可发布。** 最大风险不是 UI，而是 developer-preview runtime 的离线打包闭包、Node/原生模块跨平台分发、Tauri remote-origin 权限隔离，以及 UI/runtime 版本原子性；P0.1 必须先证明这些条件。
+当时的结论是：**架构设计已足以排序并启动 P0 技术验证，但尚不能声称桌面版可发布。** 最大风险不是 UI，而是 developer-preview runtime 的离线打包闭包、Node/原生模块跨平台分发、Tauri remote-origin 权限隔离，以及 UI/runtime 版本原子性；P0.1 必须先证明这些条件。
