@@ -4,7 +4,9 @@
 
 ## 1. 产品结论
 
-默认采用两层发行：
+当前正式构建把 Node.js 和固定版本的 Harness 放进安装包。首次启动直接使用内置 runtime，不需要为它联网下载，也不需要用户安装 Node.js。若内置的 Node 或 Harness 入口缺失，桌面端会报 `runtime-missing`，并提示重新安装 DSH Desk。可核对[打包配置](../src-tauri/tauri.conf.json)和[启动时的路径选择](../src-tauri/src/runtime_resolve.rs)。
+
+下面是后续按需分发方案：两种安装包、首次下载、断点续传和独立 runtime 回滚都是设计目标；不能据此判断当前版本已经支持这些行为。拟提供两种安装包：
 
 1. **轻量在线安装包**：Tauri 壳只携带启动与修复能力。首次运行自动下载当前平台的固定 runtime artifact，校验签名与 SHA-256 后原子安装。
 2. **完整离线安装包**：携带同一份已签名 runtime artifact，供离线、受限网络或企业部署使用。体积更大，但行为和在线模式完全一致。
@@ -16,7 +18,7 @@
 - 找不到 runtime 时回退到系统中任意 `node`/`dsh`。
 - 多个 OS 用户共享同一可写 runtime、设置、凭据或会话目录。
 
-当前代码中的系统 Node 查找只服务开发态和本机 debug 包；正式 release 构建必须关闭这条入口。
+系统 Node 查找只用于开发和 debug 构建；正式构建只从应用资源目录加载 runtime。
 
 ## 2. 每用户目录与所有权
 
