@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const projectRoot = resolve(import.meta.dirname, "..");
@@ -18,16 +18,17 @@ if (
 const target = resolve(process.cwd(), targetValue);
 if (existsSync(target)) throw new Error(`Target already exists: ${target}`);
 const template = resolve(projectRoot, "templates/dsh-plugin");
+// Read the required inputs before reserving a target that a retry must not overwrite.
+const manifest = JSON.parse(readFileSync(resolve(template, "package.json"), "utf8"));
+const readme = readFileSync(resolve(template, "README.md"), "utf8")
+  .replaceAll("@your-scope/dsh-plugin-example", packageName);
+if (!statSync(resolve(template, "cordis.patch.yml")).isFile()) {
+  throw new Error("Plugin template is missing its cordis.patch.yml file");
+}
+manifest.name = packageName;
+
 mkdirSync(target, { recursive: false });
 cpSync(template, target, { recursive: true });
-
-const manifestPath = resolve(target, "package.json");
-const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-manifest.name = packageName;
-writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
-
-const readmePath = resolve(target, "README.md");
-const readme = readFileSync(readmePath, "utf8")
-  .replaceAll("@your-scope/dsh-plugin-example", packageName);
-writeFileSync(readmePath, readme);
+writeFileSync(resolve(target, "package.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+writeFileSync(resolve(target, "README.md"), readme);
 console.log(`Created ${packageName} at ${target}`);

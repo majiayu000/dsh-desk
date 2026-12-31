@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -21,6 +21,34 @@ function scaffold(directory, name, ...extra) {
 }
 
 try {
+  // An incomplete source checkout must never yield a successful, un-installable plugin
+  // or leave an output directory that prevents a retry after correcting the checkout.
+  const fixtureRoot = join(root, "fixture");
+  const fixtureScripts = join(fixtureRoot, "scripts");
+  const fixtureTemplate = join(fixtureRoot, "templates/dsh-plugin");
+  mkdirSync(fixtureScripts, { recursive: true });
+  mkdirSync(fixtureTemplate, { recursive: true });
+  const fixtureCli = join(fixtureScripts, "create-plugin.mjs");
+  copyFileSync(resolve(projectRoot, "scripts/create-plugin.mjs"), fixtureCli);
+  const sources = ["package.json", "README.md", "cordis.patch.yml"];
+  for (const broken of sources) {
+    for (const file of sources) {
+      copyFileSync(resolve(projectRoot, "templates/dsh-plugin", file), join(fixtureTemplate, file));
+    }
+    if (broken === "package.json") writeFileSync(join(fixtureTemplate, broken), "{");
+    else rmSync(join(fixtureTemplate, broken));
+    const output = join(root, "retry-" + broken);
+    const attempt = () => spawnSync(process.execPath, [fixtureCli, output, "test-plugin"], { encoding: "utf8" });
+    const failure = attempt();
+    if (failure.error) throw failure.error;
+    assert.notEqual(failure.status, 0, `invalid ${broken} must fail`);
+    assert.equal(existsSync(output), false, `invalid ${broken} must leave the destination untouched`);
+    copyFileSync(resolve(projectRoot, "templates/dsh-plugin", broken), join(fixtureTemplate, broken));
+    const retried = attempt();
+    assert.equal(retried.status, 0, retried.stderr);
+    assert.equal(JSON.parse(readFileSync(join(output, "package.json"), "utf8")).name, "test-plugin");
+    assert.equal(readFileSync(join(output, "cordis.patch.yml"), "utf8"), readFileSync(join(fixtureTemplate, "cordis.patch.yml"), "utf8"));
+  }
   for (const extra of ["@scope/intended-plugin", "--dry-run", ""]) {
     const directory = join(root, "unexpected-argument");
     const rejected = scaffold(directory, "plugin", extra);
