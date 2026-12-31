@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { exactVersion } from "../../plugin-verification/exact-version.mjs";
 
 const repository = "majiayu000/dsh-desk";
 const github = `https://github.com/${repository}`;
@@ -25,7 +26,7 @@ export function validateEvidence(evidence) {
   assert.ok(Number.isFinite(published), "Release publication timestamp is required");
   assert.ok(published <= observed, "Observation predates publication");
   assert.match(build.version, /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/, "Invalid tagged build version");
-  assert.match(build.harnessVersion, /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/, "Harness version must be pinned");
+  assert.match(build.harnessVersion, exactVersion, "Harness version must be pinned");
   assert.match(build.commit, /^[0-9a-f]{40}$/, "Exact tagged source commit is required");
   assert.equal(release.tag_name, `v${build.version}`, "Release tag must match tagged package.json");
   assert.equal(release.html_url, `${github}/releases/tag/${release.tag_name}`, "Unexpected release URL");
