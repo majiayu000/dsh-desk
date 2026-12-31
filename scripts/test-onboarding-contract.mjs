@@ -1,11 +1,10 @@
-import { spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { assertContract as assert, createContractReader } from './lib/contract.mjs'
-import { assertModelsEntry } from './lib/onboarding-composition.mjs'
+import { assertModelsEntry, dumpWebProfile } from './lib/onboarding-composition.mjs'
 import { assertOnboardingCopy } from './lib/onboarding-copy.mjs'
 
 const projectRoot = resolve(import.meta.dirname, '..')
@@ -55,22 +54,15 @@ for (const token of [
 
 const testHome = mkdtempSync(join(tmpdir(), 'dsh-desk-onboarding-'))
 try {
-  const result = spawnSync(
-    process.execPath,
-    [join(dirname(dshPackagePath), 'lib', 'bin.js'), '--profile', 'web', '--dump-default-config'],
-    {
-      cwd: projectRoot,
-      encoding: 'utf8',
-      env: { ...process.env, DSH_HOME: testHome, NO_COLOR: '1' },
-    },
-  )
-  if (result.error) throw result.error
-  assert(result.status === 0, `real Harness composition exited ${result.status}: ${result.stderr}`)
+  const output = dumpWebProfile(join(dirname(dshPackagePath), 'lib', 'bin.js'), {
+    cwd: projectRoot,
+    env: { ...process.env, DSH_HOME: testHome, NO_COLOR: '1' },
+  })
   // Read the same data-only YAML dialect as this Harness; never evaluate !!js.
   const include = await import(pathToFileURL(dshRequire.resolve('@deepseek-ai/cordis-plugin-include')).href)
   const rows = typeof include.parseEntryYaml === 'function'
-    ? include.parseEntryYaml(result.stdout)
-    : dshRequire('js-yaml').load(result.stdout, { schema: include.entryListSchema })
+    ? include.parseEntryYaml(output)
+    : dshRequire('js-yaml').load(output, { schema: include.entryListSchema })
   assertModelsEntry(rows)
 } finally {
   rmSync(testHome, { recursive: true, force: true })
