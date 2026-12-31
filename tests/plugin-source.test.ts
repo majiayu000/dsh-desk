@@ -117,3 +117,16 @@ test('file: followed by a quoted local path is a single copied operand', () => {
     assert.deepEqual(parsePluginInstallInput(token), { operand: token, fromCommand: false })
   }
 })
+
+test('copied POSIX paths decode escaped parentheses even without escaped spaces', () => {
+  for (const [token, operand] of [
+    [String.raw`./Demo\(v2\).tgz`, './Demo(v2).tgz'],
+    [String.raw`file:../plugins/\(archived\)/demo`, 'file:../plugins/(archived)/demo'],
+    [String.raw`/tmp/Demo\)`, '/tmp/Demo)'],
+  ]) {
+    const command = 'dsh plugin add ' + token + ' next'
+    assert.deepEqual(parsePluginInstallInput(command), { operand, fromCommand: true })
+    assert.equal(clipboardPluginSource(command), operand)
+    assert.deepEqual(parsePluginInstallInput(token), { operand: token, fromCommand: false })
+  }
+})

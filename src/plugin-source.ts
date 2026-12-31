@@ -32,7 +32,7 @@ function parseAddOperand(rest: string): string | null {
   // UNC operands keep their literal separators; raw inputs never reach here.
   if (/^(?:file:)?(?:\.{1,2}\/|\/(?!\/))/i.test(value)) {
     const token = value.match(/^(?:\\[^\r\n]|[^\s'"`\\]|\\$)+/)?.[0]
-    if (token && /\\[ \t]/.test(token)) return token.replace(/\\([^\r\n])/g, '$1')
+    if (token && /\\[ \t()]/.test(token)) return token.replace(/\\([^\r\n])/g, '$1')
   }
 
   const token = value.match(/^[^\s'"`]+/)?.[0]
