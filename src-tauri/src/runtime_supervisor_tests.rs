@@ -220,3 +220,24 @@ fn force_stop_retries_exhaust_at_the_deadline() {
         window
     ));
 }
+
+#[test]
+fn runtime_pipes_keep_draining_after_the_startup_receiver_is_dropped() {
+    use super::{RuntimeStream, drain_runtime_output};
+    use std::sync::mpsc;
+
+    for (stream, label) in [
+        (RuntimeStream::Stdout, "stdout"),
+        (RuntimeStream::Stderr, "stderr"),
+    ] {
+        let (tx, rx) = mpsc::channel();
+        drop(rx);
+        let mut lines = Vec::new();
+        let input = b"first\nsecond\nthird\n".as_slice();
+        drain_runtime_output(input, stream, tx, |kind, line| {
+            assert_eq!(kind, label);
+            lines.push(line.to_owned());
+        });
+        assert_eq!(lines, ["first", "second", "third"]);
+    }
+}
