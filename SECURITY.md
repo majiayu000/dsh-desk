@@ -4,7 +4,7 @@ DSH Desk 仍处于 alpha。请不要在公开 Issue 中提交 API Key、私有�
 
 ## 报告方式
 
-优先使用 GitHub 仓库的 **Security → Report a vulnerability** 私密报告。如果该入口不可用，请先创建不含利用细节的 Issue，请求维护者提供私密联系渠道。
+优先使用[私密安全报告](https://github.com/majiayu000/dsh-desk/security/advisories/new)。只有该入口不可用时，才提交[公开的联系渠道请求](https://github.com/majiayu000/dsh-desk/issues/new?template=private-contact.yml)。该请求和你的 GitHub 用户名对所有人可见；保留预填标题，只勾选请求，不要附上事件细节、联系方式或附件。下列报告内容只在私密渠道提供。
 
 报告应包含：
 
