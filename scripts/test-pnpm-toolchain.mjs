@@ -23,7 +23,7 @@ assert(
 );
 
 const workflowDir = join(root, ".github", "workflows");
-for (const name of readdirSync(workflowDir).filter((file) => file.endsWith(".yml"))) {
+for (const name of readdirSync(workflowDir).filter((file) => /\.ya?ml$/u.test(file))) {
   const text = readFileSync(join(workflowDir, name), "utf8");
   if (!text.includes("pnpm/action-setup")) continue;
   const blocks = text.split(/- uses: pnpm\/action-setup[^\n]*/).slice(1);
