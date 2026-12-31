@@ -18,10 +18,48 @@ assert(catalog.desktopVersion === packageJson.version, "plugin catalog must matc
 assert(Array.isArray(catalog.entries) && catalog.entries.length > 0, "plugin catalog must not be empty");
 
 const verificationAction = read("plugin-verification/action.yml");
-assert(
-  verificationAction.includes(`default: ${harnessVersion}`),
-  "plugin candidate action default Harness version must match the pinned runtime",
-);
+// This repository keeps these action inputs in block-form YAML. Inspect only
+// direct children of the inputs.harness-version block, not a text occurrence
+// elsewhere in the action (a longer version or a comment is not a match).
+function mappingBody(lines, key, indentation) {
+  const header = `${" ".repeat(indentation)}${key}:`;
+  const start = lines.findIndex((line) => line.replace(/[ \t]+#.*$/, "").trimEnd() === header);
+  if (start < 0) return [];
+  let end = start + 1;
+  while (end < lines.length) {
+    const line = lines[end];
+    if (line.trim() && !line.trimStart().startsWith("#") && line.search(/\S/u) <= indentation) break;
+    end += 1;
+  }
+  return lines.slice(start + 1, end);
+}
+
+function assertCandidatePin(action, expected) {
+  const inputs = mappingBody(action.split("\n"), "inputs", 0);
+  const harness = mappingBody(inputs, "harness-version", 2);
+  const defaults = harness.filter((line) => /^ {4}default:/.test(line));
+  const scalar = /^ {4}default:[ \t]+(?:"([^"]*)"|'([^']*)'|([^ \t#]+))(?:[ \t]+#.*)?[ \t]*$/.exec(defaults[0] ?? "");
+  assert(defaults.length === 1 && scalar && (scalar[1] ?? scalar[2] ?? scalar[3]) === expected,
+    "plugin candidate action default Harness version must match the pinned runtime");
+}
+
+{
+  const pin = "1.2.3-rc.5";
+  const fixture = (input) => `inputs:\n  harness-version:\n    default: ${input}\n`;
+  for (const value of [pin, `'${pin}'`, `"${pin}" # current pin`]) {
+    assertCandidatePin(fixture(value), pin);
+  }
+  for (const action of [
+    fixture(`${pin}0`),
+    fixture(`${pin}+other-build`),
+    fixture(`latest # default: ${pin}`),
+    fixture("latest") + `  unrelated:\n    default: ${pin}\n`,
+    `outputs:\n  harness-version:\n    default: ${pin}\n`,
+  ]) {
+    assertThrows(() => assertCandidatePin(action, pin), /default Harness version/);
+  }
+}
+assertCandidatePin(verificationAction, harnessVersion);
 assert(verificationAction.includes("actions/setup-node@v7"), "plugin candidate action must use setup-node@v7");
 
 const desktopPlatforms = ["macOS", "Windows", "Linux"];
