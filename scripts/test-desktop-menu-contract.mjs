@@ -1,5 +1,6 @@
 import { resolve } from 'node:path'
 import { assertContract as assert, createContractReader } from './lib/contract.mjs'
+import { assertCompanionOnboarding } from './lib/companion-onboarding.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const read = createContractReader(root)
@@ -52,16 +53,6 @@ assert(
   'the native Edit submenu must be attached to the application menu',
 )
 
-// Until desktop pairing ships, the Companion must point to a runnable demo.
-const pairingPanel = read('companion.html').match(/<section id="pairing-panel"[^>]*>([\s\S]*?)<\/section>/u)?.[1]
-assert(pairingPanel, 'the Companion must retain its unpaired onboarding panel')
-if (!desktopSource.includes('"添加移动设备"')) {
-  assert(!pairingPanel.includes('添加移动设备'), 'Companion must not advertise an absent desktop pairing menu')
-  const scripts = JSON.parse(read('package.json')).scripts
-  for (const name of ['dev', 'relay:dev', 'companion:demo']) {
-    assert(scripts[name] && pairingPanel.includes(`<code>pnpm ${name}</code>`),
-      `Companion pairing must point to the implemented pnpm ${name} entry point`)
-  }
-}
+assertCompanionOnboarding(read('companion.html'), JSON.parse(read('package.json')).scripts)
 
 console.log('Desktop menu contracts passed.')
