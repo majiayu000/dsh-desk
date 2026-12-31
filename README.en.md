@@ -117,8 +117,11 @@ npx --yes pnpm@12.3.4 exec tauri dev
 Run local verification with Node 24, following the [CI workflow](.github/workflows/ci.yml). Linux AppImage packaging and verification as a different user run in Linux CI:
 
 ```sh
+(
+set -e
 pnpm test:doc-links
 pnpm test:status-page
+pnpm test:release-evidence
 cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
 cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --all-features -- -D warnings
 pnpm check
@@ -127,6 +130,7 @@ pnpm test:updater-contract
 pnpm test:cross-device
 pnpm test:harness-contract
 pnpm test:onboarding-contract
+node --experimental-strip-types --test tests/plugin-catalog-search.test.ts
 pnpm prepare:runtime
 pnpm test:packaged-runtime
 pnpm test:plugin-parity
@@ -134,6 +138,7 @@ pnpm test:plugin-review
 pnpm test:plugin-template
 pnpm test:plugin-source
 pnpm test:plugin-catalog
+)
 ```
 
 Set an initial workspace with `DSH_DESKTOP_WORKSPACE=/path/to/project`. Create a minimal plugin bundle with:
